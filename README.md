@@ -62,9 +62,9 @@ All data operations are accessible through the settings menu (hamburger icon in 
 
 Sync mood data across devices using your own cloud storage. Data is written directly to your personal Google Drive — it never passes through any intermediary server.
 
-- **Google Drive** — Authenticates via Google's OAuth redirect flow (no popups, so it works reliably on mobile browsers and with strict cross-origin policies), stores data as `mood-tracker-data.json` in Drive's hidden `appDataFolder` (invisible in your Drive UI, scoped only to this app). Tokens persist in localStorage with expiry checking and automatic reconnection on reload.
+- **Google Drive** — Authenticates via Google's OAuth redirect flow (no popups, so it works reliably on mobile browsers and with strict cross-origin policies), stores data as `mood-tracker-data.json` in Drive's hidden `appDataFolder` (invisible in your Drive UI, scoped only to this app). Tokens persist in localStorage with expiry checking and automatic reconnection on reload. Google issues one-hour tokens to browser apps; when one expires the panel returns to "Connect" with a message instead of failing silently.
 - **Dropbox** — Provider implemented with PKCE OAuth flow (currently disabled in the UI while the callback handler is being finalized).
-- **Backup to Drive** — Pushes your current local entries to Drive, overwriting the remote file.
+- **Backup to Drive** — Pushes your current local entries to Drive. The remote copy is read first: if Drive holds days this device lacks (or days that differ), you are asked whether to merge them in before backing up or to overwrite Drive. Nothing in Drive is discarded without that confirmation.
 - **Restore from Drive** — Pulls the remote file and merges it with local entries using the same merge strategy as JSON restore, including per-note conflict resolution.
 - **Status indicators** — Real-time badge showing sync state: Idle, Syncing, Synced, or Error, along with last sync timestamp.
 - **Connect/Disconnect** — Connect to a provider from the Cloud Sync panel in settings. Disconnect at any time to revoke access and clear stored tokens.
