@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { X } from "@phosphor-icons/react";
 import { useCloudSync } from "../hooks/useCloudSync";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import { ConfirmModal } from "./ConfirmModal";
@@ -17,16 +19,44 @@ import {
 type TProps = {
   entries: TEntriesMap;
   setEntries: (entries: TEntriesMap) => void;
+  onClose: () => void;
 };
 
-export function CloudSyncSettings({ entries, setEntries }: TProps) {
+export function CloudSyncSettings({ entries, setEntries, onClose }: TProps) {
   const { provider, status, lastSyncTime, error, connect, disconnect, backup, restore, markSynced, isConnected } =
     useCloudSync();
   const { modal, showConfirm, handleConfirm, handleCancel } = useConfirmModal();
 
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     preloadGoogleScripts();
   }, []);
+
+  // Modal behaviour: focus moves in and returns to where it was, and the page
+  // behind does not scroll.
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, []);
+
+  // Escape closes this dialog, unless a confirmation is open on top of it:
+  // then Escape belongs to that one.
+  const isConfirmOpen = modal.isOpen;
+  useEffect(() => {
+    if (isConfirmOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isConfirmOpen, onClose]);
 
   // Asks about each day that differs between the two sides; local wins unless
   // the user picks the incoming version.
@@ -116,87 +146,104 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
     if (shouldOverwrite) await backup(entries);
   };
 
-  return (
-    <div className="cloud-sync">
-      <h3 className="cloud-sync__title">Cloud Sync</h3>
-
-      {!isConnected ? (
-        <div className="cloud-sync__connect">
-          <p className="cloud-sync__description">
-            Sync your mood data across devices using your own cloud storage. Your data never
-            touches our servers.
-          </p>
-          <div className="cloud-sync__providers">
-            <button
-              type="button"
-              className="cloud-sync__provider-btn"
-              onClick={() => connect("googleDrive")}
-            >
-              <GoogleDriveIcon />
-              Connect Google Drive
-            </button>
-            {/* TODO: re-enable once Dropbox OAuth callback is implemented
-            <button
-              type="button"
-              className="cloud-sync__provider-btn"
-              onClick={() => connect("dropbox")}
-            >
-              <DropboxIcon />
-              Connect Dropbox
-            </button>
-            */}
-          </div>
-          {error && <p className="cloud-sync__error">{error}</p>}
-        </div>
-      ) : (
-        <div className="cloud-sync__connected">
-          <div className="cloud-sync__status-row">
-            <span className="cloud-sync__provider-name">{provider?.displayName}</span>
-            <StatusBadge status={status} />
-          </div>
-
-          {lastSyncTime && (
-            <p className="cloud-sync__last-sync">
-              Last synced: {lastSyncTime.toLocaleString()}
-            </p>
-          )}
-
-          {error && <p className="cloud-sync__error">{error}</p>}
-
-          <div className="cloud-sync__actions">
-            <button
-              type="button"
-              className="cloud-sync__backup-btn"
-              onClick={handleBackup}
-              disabled={status === "syncing"}
-            >
-              {status === "syncing" ? "Backing up…" : "Backup to Drive"}
-            </button>
-            <button
-              type="button"
-              className="cloud-sync__restore-btn"
-              onClick={handleRestore}
-              disabled={status === "syncing"}
-            >
-              {status === "syncing" ? "Restoring…" : "Restore from Drive"}
-            </button>
-          </div>
-          <button type="button" className="cloud-sync__disconnect-btn" onClick={disconnect}>
-            Disconnect
+  return createPortal(
+    <div className="cloud-sync-backdrop" onClick={onClose}>
+      <div
+        className="cloud-sync"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cloud-sync-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="cloud-sync__header">
+          <h2 id="cloud-sync-title" className="cloud-sync__title">
+            Cloud Sync
+          </h2>
+          <button ref={closeButtonRef} type="button" className="cloud-sync__close" onClick={onClose}>
+            <X weight="bold" aria-hidden="true" />
+            <span className="sr-only">Close cloud sync</span>
           </button>
         </div>
-      )}
 
-      <ConfirmModal
-        isOpen={modal.isOpen}
-        title={modal.title}
-        message={modal.message}
-        confirmLabel={modal.confirmLabel}
-        cancelLabel={modal.cancelLabel}
-        onConfirm={handleConfirm}
-        onCancel={handleCancel}
-      />
-    </div>
+        {!isConnected ? (
+          <div className="cloud-sync__connect">
+            <p className="cloud-sync__description">
+              Sync your mood data across devices using your own cloud storage. Your data never
+              touches our servers.
+            </p>
+            <div className="cloud-sync__providers">
+              <button
+                type="button"
+                className="cloud-sync__provider-btn"
+                onClick={() => connect("googleDrive")}
+              >
+                <GoogleDriveIcon />
+                Connect Google Drive
+              </button>
+              {/* TODO: re-enable once Dropbox OAuth callback is implemented
+              <button
+                type="button"
+                className="cloud-sync__provider-btn"
+                onClick={() => connect("dropbox")}
+              >
+                <DropboxIcon />
+                Connect Dropbox
+              </button>
+              */}
+            </div>
+            {error && <p className="cloud-sync__error">{error}</p>}
+          </div>
+        ) : (
+          <div className="cloud-sync__connected">
+            <div className="cloud-sync__status-row">
+              <span className="cloud-sync__provider-name">{provider?.displayName}</span>
+              <StatusBadge status={status} />
+            </div>
+
+            {lastSyncTime && (
+              <p className="cloud-sync__last-sync">
+                Last synced: {lastSyncTime.toLocaleString()}
+              </p>
+            )}
+
+            {error && <p className="cloud-sync__error">{error}</p>}
+
+            <div className="cloud-sync__actions">
+              <button
+                type="button"
+                className="cloud-sync__backup-btn"
+                onClick={handleBackup}
+                disabled={status === "syncing"}
+              >
+                {status === "syncing" ? "Backing up…" : "Backup to Drive"}
+              </button>
+              <button
+                type="button"
+                className="cloud-sync__restore-btn"
+                onClick={handleRestore}
+                disabled={status === "syncing"}
+              >
+                {status === "syncing" ? "Restoring…" : "Restore from Drive"}
+              </button>
+            </div>
+            <button type="button" className="cloud-sync__disconnect-btn" onClick={disconnect}>
+              Disconnect
+            </button>
+          </div>
+        )}
+
+        <ConfirmModal
+          isOpen={modal.isOpen}
+          title={modal.title}
+          message={modal.message}
+          confirmLabel={modal.confirmLabel}
+          cancelLabel={modal.cancelLabel}
+          onConfirm={handleConfirm}
+          onCancel={handleCancel}
+        />
+      </div>
+    </div>,
+    document.body
   );
 }
 

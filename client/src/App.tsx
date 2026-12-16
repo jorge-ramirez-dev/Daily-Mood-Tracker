@@ -67,6 +67,7 @@ const App = () => {
   const [selectedYear, setSelectedYear] = useState(CURRENT_YEAR);
 
   const [showSync, setShowSync] = useState(RETURNED_FROM_OAUTH);
+  const closeSync = useCallback(() => setShowSync(false), []);
   const [showAskAI, setShowAskAI] = useState(false);
   const { modal, showConfirm, handleConfirm: handleModalConfirm, handleCancel: handleModalCancel } = useConfirmModal();
 
@@ -381,7 +382,7 @@ const App = () => {
         onBackup={handleBackup}
         onRestore={handleRestore}
         onClear={handleClear}
-        onToggleSync={() => setShowSync((prev) => !prev)}
+        onToggleSync={() => setShowSync(true)}
         onToggleAskAI={ASK_AI_ENABLED ? () => setShowAskAI((prev) => !prev) : undefined}
         onCopyForAI={() => void handleCopyForAI()}
         onConvertFormat={storeFormat === "json" ? () => void promptConvertToCsv() : undefined}
@@ -412,7 +413,7 @@ const App = () => {
           onYearChange={setSelectedYear}
         />
 
-        {showSync && <CloudSyncSettings entries={entries} setEntries={setEntries} />}
+        {showSync && <CloudSyncSettings entries={entries} setEntries={setEntries} onClose={closeSync} />}
 
         <button type="button" className="overview-toggle" onClick={() => setShowOverview((prev) => !prev)}>
           {showOverview ? "Hide yearly overview" : "Show yearly overview"}
