@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useAskAI } from "../hooks/useAskAI";
 import { LLMSettings } from "./LLMSettings";
 import { Markdown } from "./Markdown";
+import { ChatHistory } from "./ChatHistory";
 import { PROMPT_SUGGESTIONS } from "../constants/prompts";
 import type { TEntriesMap } from "../utils/types";
 
@@ -17,7 +18,9 @@ type TProps = {
 // survive open/close; config persists via localStorage regardless.
 export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
   const ai = useAskAI(entries);
-  const [showSettings, setShowSettings] = useState(false);
+  const [view, setView] = useState<"chat" | "settings" | "history">("chat");
+  const showSettings = view === "settings";
+  const setShowSettings = (show: boolean) => setView(show ? "settings" : "chat");
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -32,7 +35,7 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [ai.messages, ai.error, ai.retryNote]);
+  }, [ai.messages, ai.error, ai.retryNote, view, isOpen]);
 
   // Land on Settings first when the panel opens unconfigured.
   useEffect(() => {
@@ -57,9 +60,20 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
         <header className="ask-ai__header">
           <span className="ask-ai__title">✦ Ask AI</span>
           <div className="ask-ai__header-actions">
-            <button type="button" className="ask-ai__ghost" onClick={() => setShowSettings((prev) => !prev)}>
-              {showSettings ? "Back to chat" : "Settings"}
-            </button>
+            {view === "chat" ? (
+              <>
+                <button type="button" className="ask-ai__ghost" onClick={() => setView("history")}>
+                  History
+                </button>
+                <button type="button" className="ask-ai__ghost" onClick={() => setView("settings")}>
+                  Settings
+                </button>
+              </>
+            ) : (
+              <button type="button" className="ask-ai__ghost" onClick={() => setView("chat")}>
+                Back to chat
+              </button>
+            )}
             <button type="button" className="ask-ai__ghost" aria-label="Close" onClick={onClose}>
               ✕
             </button>
@@ -74,6 +88,23 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                 Done
               </button>
             )}
+          </div>
+        ) : view === "history" ? (
+          <div className="ask-ai__body">
+            <ChatHistory
+              chats={ai.chats}
+              activeId={ai.chatId}
+              onOpen={(id) => {
+                ai.openChat(id);
+                setView("chat");
+              }}
+              onDelete={ai.deleteChat}
+              onDeleteAll={ai.deleteAllChats}
+              onNewChat={() => {
+                ai.newChat();
+                setView("chat");
+              }}
+            />
           </div>
         ) : (
           <>
@@ -152,8 +183,8 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                   </span>
                 )}
                 {ai.messages.length > 0 && (
-                  <button type="button" className="ask-ai__ghost" onClick={ai.clear}>
-                    Clear chat
+                  <button type="button" className="ask-ai__ghost" onClick={ai.newChat}>
+                    New chat
                   </button>
                 )}
               </div>
