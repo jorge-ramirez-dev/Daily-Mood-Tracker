@@ -2,7 +2,7 @@ import type { TLLMConfig, TLLMProvider, TLLMProviderName } from "./types";
 import { anthropicProvider } from "./anthropic";
 import { openaiProvider } from "./openai";
 import { geminiProvider } from "./gemini";
-import { DEFAULT_MAX_HISTORY_TURNS, LLM_CATALOG } from "../../constants/llmModels";
+import { DEFAULT_MAX_HISTORY_TURNS, LLM_CATALOG, RETIRED_MODELS } from "../../constants/llmModels";
 
 const PROVIDERS: Record<TLLMProviderName, TLLMProvider> = {
   anthropic: anthropicProvider,
@@ -29,6 +29,14 @@ export const defaultLLMConfig = (): TLLMConfig => ({
   warnAfterMessages: null,
 });
 
+// A saved setting may name a model the provider has since retired. With a
+// custom endpoint the name belongs to another vendor, so it is left alone.
+export const replaceRetiredModel = (config: TLLMConfig): TLLMConfig => {
+  if (config.baseUrl?.trim()) return config;
+  const replacement = RETIRED_MODELS[config.provider]?.[config.model];
+  return replacement ? { ...config, model: replacement } : config;
+};
+
 export const loadLLMConfig = (storage: TStorageReader): TLLMConfig => {
   if (!storage) return defaultLLMConfig();
   try {
@@ -36,7 +44,7 @@ export const loadLLMConfig = (storage: TStorageReader): TLLMConfig => {
     if (!stored) return defaultLLMConfig();
     const parsed = JSON.parse(stored) as Partial<TLLMConfig>;
     // Merge over defaults so an older/partial stored shape can't drop new fields.
-    return { ...defaultLLMConfig(), ...parsed };
+    return replaceRetiredModel({ ...defaultLLMConfig(), ...parsed });
   } catch {
     return defaultLLMConfig();
   }

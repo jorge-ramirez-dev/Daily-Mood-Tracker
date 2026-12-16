@@ -1450,6 +1450,25 @@
   transition: background 0.15s ease;
 }
 
+.llm-settings__clear:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.llm-settings__models {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-top: -0.4rem;
+}
+
+.llm-settings__hint {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
 .llm-settings__clear:hover {
   background: var(--surface-subtle);
 }

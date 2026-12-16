@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TChatMessage, TLLMConfig, TUsage } from "../lib/llm/types";
 import type { TEntriesMap } from "../utils/types";
 import { getProvider, loadLLMConfig, saveLLMConfig } from "../lib/llm";
+import { withModelHint } from "../lib/llm/models";
 import { buildMoodContext } from "../utils/moodContext";
 import { windowChatHistory } from "../utils/chatWindow";
 
@@ -121,7 +122,7 @@ export const useAskAI = (entries: TEntriesMap) => {
             setStatus("idle");
           },
           onError: (message) => {
-            setError(message);
+            setError(withModelHint(message));
             setStatus("error");
           },
         },
