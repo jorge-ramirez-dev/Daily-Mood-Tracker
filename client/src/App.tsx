@@ -36,6 +36,7 @@ import { CloudSyncSettings } from "./components/CloudSyncSettings";
 import { AskAILauncher } from "./components/AskAILauncher";
 import { AskAIPanel } from "./components/AskAIPanel";
 import { useConfirmModal } from "./hooks/useConfirmModal";
+import { useTheme } from "./hooks/useTheme";
 import { captureGoogleOAuthRedirect } from "./lib/storage/googleDrive";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -60,6 +61,7 @@ const App = () => {
   // has not converted yet; such a device keeps saving JSON until it does.
   const [storeFormat, setStoreFormat] = useState(initialStore.format);
   const [showOverview, setShowOverview] = useState(false);
+  const { theme, toggleTheme } = useTheme();
   const todayKey = getTodayKey();
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [selectedYear, setSelectedYear] = useState(CURRENT_YEAR);
@@ -383,6 +385,8 @@ const App = () => {
         onToggleAskAI={ASK_AI_ENABLED ? () => setShowAskAI((prev) => !prev) : undefined}
         onCopyForAI={() => void handleCopyForAI()}
         onConvertFormat={storeFormat === "json" ? () => void promptConvertToCsv() : undefined}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         entryCount={Object.keys(entries).length}
       />
 

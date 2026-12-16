@@ -1,5 +1,6 @@
 import { Menu, MenuButton, MenuItems, MenuItem } from "@headlessui/react";
-import { List, FloppyDisk, ClockClockwise, Fire, Cloud, Sparkle, ArrowsClockwise, ClipboardText } from "@phosphor-icons/react";
+import { List, FloppyDisk, ClockClockwise, Fire, Cloud, Sparkle, ArrowsClockwise, ClipboardText, Sun, Moon } from "@phosphor-icons/react";
+import type { TTheme } from "../utils/theme";
 
 type TProps = {
   onBackup: () => void;
@@ -10,6 +11,8 @@ type TProps = {
   onCopyForAI: () => void;
   // Present only while this device still stores its data in the old JSON format.
   onConvertFormat?: () => void;
+  theme: TTheme;
+  onToggleTheme: () => void;
   entryCount: number;
 };
 
@@ -21,6 +24,8 @@ export const SettingsMenu = ({
   onToggleAskAI,
   onCopyForAI,
   onConvertFormat,
+  theme,
+  onToggleTheme,
   entryCount,
 }: TProps) => {
   const handleClear = () => {
@@ -77,6 +82,21 @@ export const SettingsMenu = ({
             >
               <ClipboardText weight="bold" />
               <span>Copy for AI</span>
+            </button>
+          )}
+        </MenuItem>
+
+        <div className="settings-menu__separator" />
+
+        <MenuItem>
+          {({ focus }) => (
+            <button
+              type="button"
+              className={`settings-menu__item ${focus ? "settings-menu__item--active" : ""}`}
+              onClick={onToggleTheme}
+            >
+              {theme === "dark" ? <Sun weight="bold" /> : <Moon weight="bold" />}
+              <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
             </button>
           )}
         </MenuItem>

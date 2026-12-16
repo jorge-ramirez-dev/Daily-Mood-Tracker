@@ -12,7 +12,8 @@ https://daily-mood-tracker-blue.vercel.app/
 
 ### Mood Logging
 
-- **Five mood levels** — Great (blue), Good (green), Okay (yellow), Bad (red), and Awful (black). Each mood is mapped to a distinct color that carries through every visualization in the app.
+- **Five mood levels** — Great (blue), Good (green), Okay (yellow), Bad (red), and Awful (black; near-white in dark mode, where black would vanish). Each mood is mapped to a distinct color that carries through every visualization in the app.
+- **Light and dark theme** — The app follows your system setting until you pick one with "Dark mode" / "Light mode" in the menu; the choice is remembered on that device. Each theme has its own step of every mood color, chosen to stay readable on that background and distinguishable with red-green color blindness.
 - **Split-day tracking** — Toggle "Split this day between two moods" to record a morning mood and an afternoon mood separately. Split days render as a diagonal two-color cell in the year grid.
 - **Daily notes** — Attach an optional note (up to 500 characters) to any day. Notes are preserved during merges and backups, with per-entry conflict resolution when two versions of the same note collide.
 - **Edit any past day** — Click any cell in the year-at-a-glance grid to jump to that day's entry. The selector updates to show the selected date and lets you change the mood or note. Clicking anywhere outside the grid or selector resets back to today.
@@ -34,9 +35,9 @@ Toggle "Show yearly overview" to expand a full analytics dashboard for the selec
 
   Mood scoring uses weighted values (Great = highest, Awful = lowest) divided by the number of days tracked that month.
 
-- **Mood accumulation table** — A heat-mapped table showing the count of each mood per month, with a totals row at the bottom. Cell colors intensify proportionally — a month where every day was "Great" shows a fully saturated blue cell, while a month with only a few "Great" days shows a lighter tint. Text color automatically adjusts for contrast against the background.
+- **Mood accumulation table** — A heat-mapped table showing the count of each mood per month, with a totals row at the bottom. Cells are tinted with the mood's color, stronger for higher counts (relative to the largest count in the table), and the tint is capped so the numbers stay readable in both themes.
 
-- **Distribution by month chart** — A 100% stacked bar chart (built with Recharts) showing the percentage breakdown of each mood per month. Useful for spotting shifts in mood distribution across the year.
+- **Distribution by month chart** — A 100% stacked bar chart (built with Recharts) showing the percentage breakdown of each mood per month. Hover a bar for that month's days and share per mood. Useful for spotting shifts in mood distribution across the year.
 
 - **Mood legend** — Color-coded legend displayed alongside the overview for quick reference.
 

@@ -22,6 +22,10 @@ The client app uses localStorage for data persistence, with cloud sync to user-o
 - Legacy JSON (polymorphic `TStoredEntry`) must stay readable: `legacyToEntries` / `decodeEntries`. Never write it except via `entriesToLegacyJson`.
 - Parse date keys with `parseDateKeyStrict` (local time). Never `new Date("YYYY-MM-DD")`: that is UTC and shifts a day west of UTC.
 
+### Theming
+- Theme is `data-theme="light|dark"` on `<html>`, set before paint by the inline script in `client/index.html` and afterwards by `hooks/useTheme.ts` (storage key `mood-tracker.theme`; absent = follow the OS). Dark overrides live under `:root[data-theme="dark"]` in `App.css`; do not add `prefers-color-scheme` media queries.
+- Mood colours are CSS variables (`--mood-great` … `--mood-awful`, plus `-ink` for text on the solid fill), exposed as `MOODS[n].color` / `.ink`. Never hard-code a mood hex in a component.
+
 ## Commands
 
 ### Client (Vite SPA) - Primary Development
