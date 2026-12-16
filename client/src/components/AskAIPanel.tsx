@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAskAI } from "../hooks/useAskAI";
 import { LLMSettings } from "./LLMSettings";
+import { Markdown } from "./Markdown";
 import { PROMPT_SUGGESTIONS } from "../constants/prompts";
 import type { TEntriesMap } from "../utils/types";
 
@@ -113,10 +114,19 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                       </div>
                     );
                   }
+                  // Replies are Markdown; what the user typed is shown as typed.
+                  if (message.role === "assistant") {
+                    return (
+                      <div key={index} className="ask-ai__message ask-ai__message--assistant ask-ai__message--rich">
+                        <Markdown source={message.content}>
+                          {isPending && <span className="ask-ai__caret" aria-hidden="true" />}
+                        </Markdown>
+                      </div>
+                    );
+                  }
                   return (
                     <div key={index} className={`ask-ai__message ask-ai__message--${message.role}`}>
                       {message.content}
-                      {isPending && <span className="ask-ai__caret" aria-hidden="true" />}
                     </div>
                   );
                 })
