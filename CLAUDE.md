@@ -22,6 +22,10 @@ The client app uses localStorage for data persistence, with cloud sync to user-o
 - Legacy JSON (polymorphic `TStoredEntry`) must stay readable: `legacyToEntries` / `decodeEntries`. Never write it except via `entriesToLegacyJson`.
 - Parse date keys with `parseDateKeyStrict` (local time). Never `new Date("YYYY-MM-DD")`: that is UTC and shifts a day west of UTC.
 
+### Ask AI chats
+- Saved conversations live in localStorage key `mood-tracker.chats` (open one: `mood-tracker.chats.active`), owned by `utils/chatStore.ts`. Device-only by decision: do not add them to the entries CSV, backups or cloud sync without asking. Newest 50 kept; when storage is full the oldest are dropped, never mood data.
+- AI replies are Markdown, parsed by `utils/markdown.ts` and drawn by `components/Markdown.tsx` with React elements. Never render reply text with `dangerouslySetInnerHTML`.
+
 ### Theming
 - Theme is `data-theme="light|dark"` on `<html>`, set before paint by the inline script in `client/index.html` and afterwards by `hooks/useTheme.ts` (storage key `mood-tracker.theme`; absent = follow the OS). Dark overrides live under `:root[data-theme="dark"]` in `App.css`; do not add `prefers-color-scheme` media queries.
 - Mood colours are CSS variables (`--mood-great` … `--mood-awful`, plus `-ink` for text on the solid fill), exposed as `MOODS[n].color` / `.ink`. Never hard-code a mood hex in a component. The palette is the same in both themes by decision: do not add dark-mode mood colours. Dark mode keeps black "Awful" visible with `--mood-outline` on buttons, legend and chart only; grid cells must stay without outlines.

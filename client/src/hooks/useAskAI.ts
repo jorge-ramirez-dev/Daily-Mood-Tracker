@@ -6,6 +6,16 @@ import { withModelHint } from "../lib/llm/models";
 import { withStatusHint } from "../lib/llm/retry";
 import { buildMoodContext } from "../utils/moodContext";
 import { dropEmptyReply, historyForRetry, windowChatHistory } from "../utils/chatWindow";
+import {
+  loadActiveChatId,
+  loadChats,
+  newChatId,
+  removeAllChats,
+  removeChat,
+  saveActiveChatId,
+  upsertChat,
+  type TChat,
+} from "../utils/chatStore";
 
 export type TAskStatus = "idle" | "streaming" | "error";
 export type TSessionUsage = { inputTokens: number; outputTokens: number };
@@ -19,7 +29,15 @@ const getStorage = (): Storage | null => (typeof window === "undefined" ? null :
 
 export const useAskAI = (entries: TEntriesMap) => {
   const [config, setConfig] = useState<TLLMConfig>(() => loadLLMConfig(getStorage()));
-  const [messages, setMessages] = useState<TChatMessage[]>([]);
+  // Saved conversations. The one that was open is restored after a reload.
+  const [chats, setChats] = useState<TChat[]>(() => loadChats(getStorage()));
+  const [chatId, setChatId] = useState<string>(() => {
+    const active = loadActiveChatId(getStorage());
+    return active && loadChats(getStorage()).some((chat) => chat.id === active) ? active : newChatId();
+  });
+  const [messages, setMessages] = useState<TChatMessage[]>(
+    () => loadChats(getStorage()).find((chat) => chat.id === loadActiveChatId(getStorage()))?.messages ?? []
+  );
   const [status, setStatus] = useState<TAskStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -28,6 +46,25 @@ export const useAskAI = (entries: TEntriesMap) => {
   const [sessionUsage, setSessionUsage] = useState<TSessionUsage>({ inputTokens: 0, outputTokens: 0 });
 
   const abortRef = useRef<AbortController | null>(null);
+  const savedThisTurnRef = useRef(false);
+
+  useEffect(() => {
+    saveActiveChatId(getStorage(), chatId);
+  }, [chatId]);
+
+  // Save the open chat when a question is sent and when its reply ends, not
+  // on every streamed word.
+  useEffect(() => {
+    if (status === "streaming") {
+      if (savedThisTurnRef.current) return;
+      savedThisTurnRef.current = true;
+    } else {
+      savedThisTurnRef.current = false;
+    }
+    const toSave = dropEmptyReply(messages);
+    if (toSave.length === 0) return;
+    setChats(upsertChat(getStorage(), chatId, toSave, Date.now()));
+  }, [chatId, messages, status]);
 
   useEffect(() => {
     saveLLMConfig(getStorage(), config);
@@ -45,13 +82,42 @@ export const useAskAI = (entries: TEntriesMap) => {
     setStatus((prev) => (prev === "streaming" ? "idle" : prev));
   }, []);
 
-  const clear = useCallback(() => {
-    stop();
-    setMessages([]);
-    setSessionUsage({ inputTokens: 0, outputTokens: 0 });
-    setWarning(null);
-    setError(null);
-  }, [stop]);
+  // Shows `next` as the open conversation; whatever was open stays saved.
+  const showChat = useCallback(
+    (id: string, next: TChatMessage[]) => {
+      stop();
+      setChatId(id);
+      setMessages(next);
+      setStatus("idle");
+      setSessionUsage({ inputTokens: 0, outputTokens: 0 });
+      setWarning(null);
+      setError(null);
+    },
+    [stop]
+  );
+
+  const newChat = useCallback(() => showChat(newChatId(), []), [showChat]);
+
+  const openChat = useCallback(
+    (id: string) => {
+      const chat = loadChats(getStorage()).find((item) => item.id === id);
+      if (chat) showChat(chat.id, chat.messages);
+    },
+    [showChat]
+  );
+
+  const deleteChat = useCallback(
+    (id: string) => {
+      if (id === chatId) showChat(newChatId(), []);
+      setChats(removeChat(getStorage(), id));
+    },
+    [chatId, showChat]
+  );
+
+  const deleteAllChats = useCallback(() => {
+    showChat(newChatId(), []);
+    setChats(removeAllChats(getStorage()));
+  }, [showChat]);
 
   // Sends `history` (ending in the user's question) and streams the reply.
   const runTurn = useCallback(
@@ -108,6 +174,8 @@ export const useAskAI = (entries: TEntriesMap) => {
         signal: controller.signal,
         handlers: {
           onDelta: (text) => {
+            // Stopped, or another chat was opened: this reply is not wanted.
+            if (controller.signal.aborted) return;
             setRetryNote(null);
             appendAssistant(text);
             if (assistantText.length > RUNAWAY_CHAR_LIMIT) {
@@ -119,9 +187,11 @@ export const useAskAI = (entries: TEntriesMap) => {
             turnUsage = usage;
           },
           onRetry: ({ attempt, maxAttempts }) => {
+            if (controller.signal.aborted) return;
             setRetryNote(`Provider busy, trying again (${attempt} of ${maxAttempts})`);
           },
           onDone: () => {
+            if (controller.signal.aborted) return;
             const finalUsage = turnUsage;
             if (finalUsage) {
               setSessionUsage((prev) => ({
@@ -133,7 +203,10 @@ export const useAskAI = (entries: TEntriesMap) => {
             setMessages(dropEmptyReply);
             setStatus("idle");
           },
-          onError: (message, httpStatus) => fail(withStatusHint(withModelHint(message), httpStatus)),
+          onError: (message, httpStatus) => {
+            if (controller.signal.aborted) return;
+            fail(withStatusHint(withModelHint(message), httpStatus));
+          },
         },
       });
 
@@ -181,8 +254,13 @@ export const useAskAI = (entries: TEntriesMap) => {
     sessionUsage,
     send,
     stop,
-    clear,
     retry,
+    chats,
+    chatId,
+    newChat,
+    openChat,
+    deleteChat,
+    deleteAllChats,
     canRetry,
     isReady,
   };
