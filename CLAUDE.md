@@ -16,8 +16,15 @@ This is a **transitional monorepo** with two separate applications:
 The client app uses localStorage for data persistence, with cloud sync to user-owned storage (Google Drive) already implemented. See `GDPR_ANALYSIS.md` for the BYOS/BYOK privacy reasoning.
 
 ### Key Data Flow
-- Mood entries stored in localStorage key: `mood-tracker.daily.entries`
-- Entry format: `{ [dateString]: MoodEntry }` where MoodEntry has `firstMood`, optional `secondMood`, and optional `note`
+- In memory: `TEntriesMap = { [dateKey: "YYYY-MM-DD"]: TEntry }`, where `TEntry = { first, second, note }` (all nullable). This is the only shape app code should build.
+- On disk (localStorage, backup file, cloud file): CSV, `date,mood,mood2,note`, one row per day. Codec in `utils/entriesCodec.ts`, parser in `utils/csv.ts`.
+- localStorage key `mood-tracker.entries.csv` (current). The legacy JSON key `mood-tracker.daily.entries` is still read and written on devices that have not converted; `utils/entriesStore.ts` owns that logic.
+- Legacy JSON (polymorphic `TStoredEntry`) must stay readable: `legacyToEntries` / `decodeEntries`. Never write it except via `entriesToLegacyJson`.
+- Parse date keys with `parseDateKeyStrict` (local time). Never `new Date("YYYY-MM-DD")`: that is UTC and shifts a day west of UTC.
+
+### Theming
+- Theme is `data-theme="light|dark"` on `<html>`, set before paint by the inline script in `client/index.html` and afterwards by `hooks/useTheme.ts` (storage key `mood-tracker.theme`; absent = follow the OS). Dark overrides live under `:root[data-theme="dark"]` in `App.css`; do not add `prefers-color-scheme` media queries.
+- Mood colours are CSS variables (`--mood-great` … `--mood-awful`, plus `-ink` for text on the solid fill), exposed as `MOODS[n].color` / `.ink`. Never hard-code a mood hex in a component.
 
 ## Commands
 
@@ -27,6 +34,7 @@ cd client
 npm run dev          # Dev server on port 5173
 npm run build        # Build to client/dist
 npm run lint         # ESLint
+npm run typecheck    # tsc --noEmit (the Vite build does not type-check)
 npm run test         # Run tests: tsx --test src/utils/__tests__/*.test.ts
 ```
 
@@ -49,7 +57,7 @@ npm run type-check   # TypeScript checking (tsc --noEmit)
 ```
 client/src/
 ├── components/     # React UI (DailyMoodSelector, DailyMoodGrid, MonthlyMoodChart, etc.)
-├── utils/          # Helpers and types (appHelpers.ts, data.ts, dateHelpers.ts, types.ts)
+├── utils/          # Helpers and types (appHelpers.ts, data.ts, entriesCodec.ts, entriesStore.ts, csv.ts, dateHelpers.ts, types.ts)
 ├── constants/      # Mood definitions (moods.ts, moodWeights.ts, breakpoints.ts)
 └── App.tsx         # Main component with state management
 ```
