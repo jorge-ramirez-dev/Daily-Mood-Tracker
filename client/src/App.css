@@ -1488,10 +1488,12 @@
   box-shadow: 0 16px 36px rgba(79, 107, 237, 0.55);
 }
 
+/* Above the settings menu button (z-index 100) so the panel covers it, and
+   below the confirm modal (200). */
 .ask-ai {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 150;
   display: flex;
   justify-content: flex-end;
 }
