@@ -14,8 +14,9 @@
   --page-base: #e2e8f0;
   /* Mood colours: one palette, identical in light and dark. "-ink" is the
      text colour to use on top of the solid fill. In dark mode the black
-     "Awful" would vanish into the page, so every mood mark gets the hairline
-     --mood-outline there instead of a different colour. */
+     "Awful" would vanish into the page, so the mood buttons, legend swatches
+     and chart segments get the hairline --mood-outline there instead of a
+     different colour. Grid cells are deliberately left without outlines. */
   --mood-great: #2563eb;
   --mood-great-ink: #ffffff;
   --mood-good: #16a34a;
@@ -207,7 +208,6 @@
 
 .grid__cell--total {
   border-top: 2px solid var(--surface-border-strong);
-  box-shadow: inset 0 0 0 1px var(--mood-outline);
 }
 
 .grid__value {
@@ -796,10 +796,6 @@
 
 .year-grid__cell:disabled {
   cursor: default;
-}
-
-.year-grid__cell--filled {
-  box-shadow: inset 0 0 0 1px var(--mood-outline);
 }
 
 .year-grid__cell--empty {
