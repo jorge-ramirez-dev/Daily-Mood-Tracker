@@ -171,3 +171,26 @@ export const formatEntryForConflict = (entry: TNormalizedEntry): string => {
   const moodLabel = moods || "No mood";
   return entry.note ? `${moodLabel} — "${entry.note}"` : moodLabel;
 };
+
+const pluralDays = (count: number): string => `${count} ${count === 1 ? "day" : "days"}`;
+
+// Wording for the "the cloud copy differs from this device" prompts shown
+// before a backup would overwrite it. `remoteOnly` = days that exist only in
+// the cloud; `differing` = days present on both sides with different content.
+export const describeRemoteDifferences = (remoteOnly: number, differing: number): { found: string; lost: string } => {
+  const found = [
+    remoteOnly > 0 ? `${pluralDays(remoteOnly)} that ${remoteOnly === 1 ? "is" : "are"} not on this device` : null,
+    differing > 0 ? `${pluralDays(differing)} that ${differing === 1 ? "differs" : "differ"} from this device` : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+
+  const lost = [
+    remoteOnly > 0 ? `${pluralDays(remoteOnly)} stored only in Drive will be deleted from it.` : null,
+    differing > 0 ? `${pluralDays(differing)} will be replaced with this device's version.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return { found, lost };
+};

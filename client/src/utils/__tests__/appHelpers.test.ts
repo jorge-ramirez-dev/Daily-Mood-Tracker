@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyEntryConflictResolution,
+  describeRemoteDifferences,
   formatEntryForConflict,
   formatTodayLabel,
   getTodayKey,
@@ -145,4 +146,27 @@ test("formatEntryForConflict renders moods and note", () => {
   assert.equal(formatEntryForConflict({ first: "Good", second: "Bad", note: null }), "Good + Bad");
   assert.equal(formatEntryForConflict({ first: null, second: null, note: "note only" }), 'No mood — "note only"');
   assert.equal(formatEntryForConflict(null), "(empty)");
+});
+
+test("mergeEntries reports days that exist only in the incoming copy, which a blind backup would delete", () => {
+  const local: TEntriesMap = { "2024-01-01": "Good" };
+  const remote: TEntriesMap = { "2024-01-01": "Good", "2024-01-02": "Bad", "2024-01-03": "Great" };
+
+  const { mergedEntries, conflicts, stats } = mergeEntries(local, remote);
+
+  assert.equal(stats.added, 2);
+  assert.equal(conflicts.length, 0);
+  assert.deepEqual(Object.keys(mergedEntries).sort(), ["2024-01-01", "2024-01-02", "2024-01-03"]);
+});
+
+test("describeRemoteDifferences words the backup prompts", () => {
+  assert.deepEqual(describeRemoteDifferences(1, 0), {
+    found: "1 day that is not on this device",
+    lost: "1 day stored only in Drive will be deleted from it.",
+  });
+  assert.deepEqual(describeRemoteDifferences(3, 2), {
+    found: "3 days that are not on this device and 2 days that differ from this device",
+    lost: "3 days stored only in Drive will be deleted from it. 2 days will be replaced with this device's version.",
+  });
+  assert.equal(describeRemoteDifferences(0, 1).found, "1 day that differs from this device");
 });

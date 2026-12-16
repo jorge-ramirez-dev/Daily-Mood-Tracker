@@ -6,7 +6,7 @@ import { createDropboxProvider } from "../lib/storage/dropbox";
 
 const PROVIDER_KEY = "mood-tracker.sync.provider";
 
-export function useCloudSync(localEntries: TEntriesMap) {
+export function useCloudSync() {
   const [state, setState] = useState<TCloudSyncState>({
     provider: null,
     status: "idle",
@@ -52,39 +52,61 @@ export function useCloudSync(localEntries: TEntriesMap) {
     setState({ provider: null, status: "idle", lastSyncTime: null, error: null });
   }, [state.provider]);
 
-  const backup = useCallback(async () => {
-    if (!state.provider) return;
-
-    setState((prev) => ({ ...prev, status: "syncing", error: null }));
-    try {
-      await state.provider.save(localEntries);
-      setState((prev) => ({ ...prev, status: "synced", lastSyncTime: new Date() }));
-    } catch (error) {
+  // If the provider dropped its session mid-action (expired or revoked token),
+  // fall back to the disconnected state so the user is offered "Connect" again
+  // rather than a connected-looking panel whose every action fails.
+  const failWith = useCallback(
+    (error: unknown, fallback: string) => {
+      const message = error instanceof Error ? error.message : fallback;
+      const sessionLost = state.provider !== null && !state.provider.isConnected();
       setState((prev) => ({
         ...prev,
+        provider: sessionLost ? null : prev.provider,
         status: "error",
-        error: error instanceof Error ? error.message : "Backup failed",
+        error: message,
       }));
-    }
-  }, [state.provider, localEntries]);
+    },
+    [state.provider]
+  );
 
+  // Uploads exactly the entries it is given. Callers decide what to upload
+  // (see CloudSyncSettings: it checks the remote copy first so a backup never
+  // silently discards days that only exist in the cloud).
+  const backup = useCallback(
+    async (entriesToUpload: TEntriesMap): Promise<boolean> => {
+      if (!state.provider) return false;
+
+      setState((prev) => ({ ...prev, status: "syncing", error: null }));
+      try {
+        await state.provider.save(entriesToUpload);
+        setState((prev) => ({ ...prev, status: "synced", lastSyncTime: new Date() }));
+        return true;
+      } catch (error) {
+        failWith(error, "Backup failed");
+        return false;
+      }
+    },
+    [state.provider, failWith]
+  );
+
+  // Reads the remote copy. Returns null on failure (the error is in state).
   const restore = useCallback(async (): Promise<TEntriesMap | null> => {
     if (!state.provider) return null;
 
     setState((prev) => ({ ...prev, status: "syncing", error: null }));
     try {
       const remoteEntries = await state.provider.load();
-      setState((prev) => ({ ...prev, status: "synced", lastSyncTime: new Date() }));
+      setState((prev) => ({ ...prev, status: "idle" }));
       return remoteEntries;
     } catch (error) {
-      setState((prev) => ({
-        ...prev,
-        status: "error",
-        error: error instanceof Error ? error.message : "Restore failed",
-      }));
+      failWith(error, "Restore failed");
       return null;
     }
-  }, [state.provider]);
+  }, [state.provider, failWith]);
+
+  const markSynced = useCallback(() => {
+    setState((prev) => ({ ...prev, status: "synced", lastSyncTime: new Date() }));
+  }, []);
 
   return {
     ...state,
@@ -92,6 +114,7 @@ export function useCloudSync(localEntries: TEntriesMap) {
     disconnect,
     backup,
     restore,
+    markSynced,
     isConnected: state.provider !== null,
   };
 }

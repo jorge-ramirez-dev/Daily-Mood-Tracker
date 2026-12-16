@@ -5,7 +5,13 @@ import { ConfirmModal } from "./ConfirmModal";
 import type { TEntriesMap } from "../utils/types";
 import type { TSyncStatus } from "../lib/storage/types";
 import { preloadGoogleScripts } from "../lib/storage/googleDrive";
-import { applyEntryConflictResolution, formatEntryForConflict, mergeEntries } from "../utils/appHelpers";
+import {
+  applyEntryConflictResolution,
+  describeRemoteDifferences,
+  formatEntryForConflict,
+  mergeEntries,
+  type TEntryConflict,
+} from "../utils/appHelpers";
 
 type TProps = {
   entries: TEntriesMap;
@@ -13,13 +19,31 @@ type TProps = {
 };
 
 export function CloudSyncSettings({ entries, setEntries }: TProps) {
-  const { provider, status, lastSyncTime, error, connect, disconnect, backup, restore, isConnected } =
-    useCloudSync(entries);
+  const { provider, status, lastSyncTime, error, connect, disconnect, backup, restore, markSynced, isConnected } =
+    useCloudSync();
   const { modal, showConfirm, handleConfirm, handleCancel } = useConfirmModal();
 
   useEffect(() => {
     preloadGoogleScripts();
   }, []);
+
+  // Asks about each day that differs between the two sides; local wins unless
+  // the user picks the incoming version.
+  const resolveConflicts = async (merged: TEntriesMap, conflicts: TEntryConflict[]): Promise<TEntriesMap> => {
+    let resolved = merged;
+    for (const conflict of conflicts) {
+      const shouldOverwrite = await showConfirm(
+        "Entry Conflict",
+        `Conflict on ${conflict.dateKey}:\n\nCurrent:\n${formatEntryForConflict(conflict.current)}\n\nIncoming:\n${formatEntryForConflict(conflict.incoming)}`,
+        "Use Incoming",
+        "Keep Current"
+      );
+      if (shouldOverwrite) {
+        resolved = applyEntryConflictResolution(resolved, conflict.dateKey, conflict.incoming);
+      }
+    }
+    return resolved;
+  };
 
   const handleRestore = async () => {
     const remoteEntries = await restore();
@@ -33,27 +57,52 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
     );
     if (!confirmRestore) return;
 
-    const { conflicts, stats, ...merge } = mergeEntries(entries, remoteEntries);
-    let mergedEntries = merge.mergedEntries;
-
-    for (const conflict of conflicts) {
-      const shouldOverwrite = await showConfirm(
-        "Entry Conflict",
-        `Conflict on ${conflict.dateKey}:\n\nCurrent:\n${formatEntryForConflict(conflict.current)}\n\nIncoming:\n${formatEntryForConflict(conflict.incoming)}`,
-        "Use Incoming",
-        "Keep Current"
-      );
-      if (shouldOverwrite) {
-        mergedEntries = applyEntryConflictResolution(mergedEntries, conflict.dateKey, conflict.incoming);
-      }
-    }
-
-    setEntries(mergedEntries);
+    const { mergedEntries, conflicts, stats } = mergeEntries(entries, remoteEntries);
+    setEntries(await resolveConflicts(mergedEntries, conflicts));
+    markSynced();
     await showConfirm(
       "Restore Complete",
       `${stats.added} new, ${stats.unchanged} unchanged, ${stats.conflicts} reviewed.`,
       "OK"
     );
+  };
+
+  // A backup replaces the whole remote file. Uploading blindly would delete
+  // every day that only exists in Drive (e.g. logged on another device), so
+  // read the remote copy first and make the user choose when the two differ.
+  const handleBackup = async () => {
+    const remoteEntries = await restore();
+    if (!remoteEntries) return; // Could not read Drive: do not overwrite what we could not inspect.
+
+    const { mergedEntries, conflicts, stats } = mergeEntries(entries, remoteEntries);
+    if (stats.added === 0 && conflicts.length === 0) {
+      await backup(entries);
+      return;
+    }
+
+    const diff = describeRemoteDifferences(stats.added, conflicts.length);
+
+    const shouldMerge = await showConfirm(
+      "Drive has other changes",
+      `Google Drive has ${diff.found}. Merge them into this device before backing up?`,
+      "Merge & back up",
+      "Don't merge"
+    );
+
+    if (shouldMerge) {
+      const resolved = await resolveConflicts(mergedEntries, conflicts);
+      setEntries(resolved);
+      await backup(resolved);
+      return;
+    }
+
+    const shouldOverwrite = await showConfirm(
+      "Overwrite Drive?",
+      `This replaces the copy in Google Drive with this device's data. ${diff.lost}`,
+      "Overwrite Drive",
+      "Cancel"
+    );
+    if (shouldOverwrite) await backup(entries);
   };
 
   return (
@@ -86,6 +135,7 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
             </button>
             */}
           </div>
+          {error && <p className="cloud-sync__error">{error}</p>}
         </div>
       ) : (
         <div className="cloud-sync__connected">
@@ -106,7 +156,7 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
             <button
               type="button"
               className="cloud-sync__backup-btn"
-              onClick={backup}
+              onClick={handleBackup}
               disabled={status === "syncing"}
             >
               {status === "syncing" ? "Backing up…" : "Backup to Drive"}

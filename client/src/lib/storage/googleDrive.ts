@@ -1,4 +1,4 @@
-import type { TStorageProvider } from "./types";
+import { SyncSessionExpiredError, type TStorageProvider } from "./types";
 import type { TEntriesMap } from "../../utils/types";
 
 // Trimmed: a stray space in the env var URL-encodes into the auth request and
@@ -66,15 +66,62 @@ export const captureGoogleOAuthRedirect = (): boolean => {
   return true;
 };
 
+const DISPLAY_NAME = "Google Drive";
+
+// gapi rejects with a plain response object ({ status, result: { error } }),
+// not an Error, so callers would otherwise only ever see a generic message.
+const describeGapiError = (error: unknown, fallback: string): Error => {
+  if (error instanceof Error) return error;
+  const message = (error as { result?: { error?: { message?: string } } })?.result?.error?.message;
+  return new Error(message ? `${fallback}: ${message}` : fallback);
+};
+
+const isUnauthorized = (error: unknown): boolean => (error as { status?: number })?.status === 401;
+
 export function createGoogleDriveProvider(): TStorageProvider {
   let accessToken: string | null = null;
+  let expiresAt = 0;
   let lastSyncTime: Date | null = null;
 
   const storedToken = localStorage.getItem(TOKEN_KEY);
-  const expiry = localStorage.getItem(TOKEN_EXPIRY_KEY);
-  if (storedToken && expiry && Date.now() < parseInt(expiry)) {
+  const expiry = parseInt(localStorage.getItem(TOKEN_EXPIRY_KEY) ?? "", 10);
+  if (storedToken && Number.isFinite(expiry) && Date.now() < expiry) {
     accessToken = storedToken;
+    expiresAt = expiry;
   }
+
+  const clearToken = () => {
+    accessToken = null;
+    expiresAt = 0;
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_EXPIRY_KEY);
+  };
+
+  // Google's browser flow issues a ~1 hour token with no refresh token, so a
+  // tab left open outlives it. Check on every call, not just at creation.
+  const requireToken = (): string => {
+    if (accessToken && Date.now() < expiresAt) return accessToken;
+    const hadToken = accessToken !== null;
+    clearToken();
+    if (hadToken) throw new SyncSessionExpiredError(DISPLAY_NAME);
+    throw new Error("Not connected to Google Drive");
+  };
+
+  // Runs a Drive call, turning a rejected token into a clean "session expired".
+  const withAuth = async <T>(fallbackMessage: string, run: (token: string) => Promise<T>): Promise<T> => {
+    const token = requireToken();
+    await preloadGoogleScripts();
+    gapi.client.setToken({ access_token: token });
+    try {
+      return await run(token);
+    } catch (error) {
+      if (isUnauthorized(error)) {
+        clearToken();
+        throw new SyncSessionExpiredError(DISPLAY_NAME);
+      }
+      throw describeGapiError(error, fallbackMessage);
+    }
+  };
 
   const findDataFile = async (): Promise<string | null> => {
     const response = await gapi.client.drive.files.list({
@@ -88,9 +135,9 @@ export function createGoogleDriveProvider(): TStorageProvider {
 
   return {
     name: "googleDrive" as const,
-    displayName: "Google Drive",
+    displayName: DISPLAY_NAME,
 
-    isConnected: () => accessToken !== null,
+    isConnected: () => accessToken !== null && Date.now() < expiresAt,
 
     connect: () => {
       const stateNonce = crypto.randomUUID();
@@ -119,50 +166,53 @@ export function createGoogleDriveProvider(): TStorageProvider {
           // Best effort: clearing local state below is what disconnects the app.
         });
       }
-      accessToken = null;
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(TOKEN_EXPIRY_KEY);
+      clearToken();
     },
 
-    load: async () => {
-      if (!accessToken) throw new Error("Not connected to Google Drive");
-      await preloadGoogleScripts();
-      gapi.client.setToken({ access_token: accessToken });
-      const fileId = await findDataFile();
-      if (!fileId) return {};
-      const response = await gapi.client.drive.files.get({ fileId, alt: "media" });
-      lastSyncTime = new Date();
-      return JSON.parse(response.body) as TEntriesMap;
-    },
+    load: () =>
+      withAuth("Could not read from Google Drive", async () => {
+        const fileId = await findDataFile();
+        if (!fileId) return {};
+        const response = await gapi.client.drive.files.get({ fileId, alt: "media" });
+        const parsed: unknown = JSON.parse(response.body);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("The data file in Google Drive is not in a format this app understands");
+        }
+        lastSyncTime = new Date();
+        return parsed as TEntriesMap;
+      }),
 
-    save: async (entries: TEntriesMap) => {
-      if (!accessToken) throw new Error("Not connected to Google Drive");
-      await preloadGoogleScripts();
-      gapi.client.setToken({ access_token: accessToken });
-      const content = JSON.stringify(entries);
-      const fileId = await findDataFile();
+    save: (entries: TEntriesMap) =>
+      withAuth("Could not save to Google Drive", async (token) => {
+        const content = JSON.stringify(entries);
+        const fileId = await findDataFile();
 
-      if (fileId) {
-        await gapi.client.request({
-          path: `/upload/drive/v3/files/${fileId}`,
-          method: "PATCH",
-          params: { uploadType: "media" },
-          body: content,
-        });
-      } else {
-        const metadata = { name: DATA_FILE_NAME, parents: ["appDataFolder"] };
-        const form = new FormData();
-        form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-        form.append("file", new Blob([content], { type: "application/json" }));
-        await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${accessToken}` },
-          body: form,
-        });
-      }
+        if (fileId) {
+          await gapi.client.request({
+            path: `/upload/drive/v3/files/${fileId}`,
+            method: "PATCH",
+            params: { uploadType: "media" },
+            body: content,
+          });
+        } else {
+          const metadata = { name: DATA_FILE_NAME, parents: ["appDataFolder"] };
+          const form = new FormData();
+          form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+          form.append("file", new Blob([content], { type: "application/json" }));
+          const response = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: form,
+          });
+          // fetch only rejects on network failure; without this check a refused
+          // upload (expired token, quota, 5xx) was reported as a successful backup.
+          if (!response.ok) {
+            throw { status: response.status, result: await response.json().catch(() => null) };
+          }
+        }
 
-      lastSyncTime = new Date();
-    },
+        lastSyncTime = new Date();
+      }),
 
     getLastSyncTime: () => lastSyncTime,
   };
