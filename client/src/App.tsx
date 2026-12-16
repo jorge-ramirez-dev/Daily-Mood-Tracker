@@ -7,9 +7,7 @@ import { DailyMoodSelector } from "./components/DailyMoodSelector";
 import { OverviewPanel } from "./components/OverviewPanel";
 import { YearSelector } from "./components/YearSelector";
 import {
-  applyEntryConflictResolution,
   describeImportSource,
-  formatEntryForConflict,
   downloadBackup,
   downloadTextFile,
   formatTodayLabel,
@@ -37,6 +35,7 @@ import { AskAILauncher } from "./components/AskAILauncher";
 import { AskAIPanel } from "./components/AskAIPanel";
 import { useConfirmModal } from "./hooks/useConfirmModal";
 import { useTheme } from "./hooks/useTheme";
+import { conflictMessage, conflictTitle, resolveEntryConflicts } from "./utils/conflictResolution";
 import { captureGoogleOAuthRedirect } from "./lib/storage/googleDrive";
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -69,7 +68,14 @@ const App = () => {
   const [showSync, setShowSync] = useState(RETURNED_FROM_OAUTH);
   const closeSync = useCallback(() => setShowSync(false), []);
   const [showAskAI, setShowAskAI] = useState(false);
-  const { modal, showConfirm, handleConfirm: handleModalConfirm, handleCancel: handleModalCancel } = useConfirmModal();
+  const {
+    modal,
+    showConfirm,
+    showChoice,
+    handleConfirm: handleModalConfirm,
+    handleCancel: handleModalCancel,
+    handleDismiss: handleModalDismiss,
+  } = useConfirmModal();
 
   // Persist on change only. Not on mount: rewriting an untouched store would
   // normalize it for no reason (and drop anything this version cannot read).
@@ -279,19 +285,20 @@ const App = () => {
         if (!confirmRestore) return;
 
         const { conflicts, stats, ...merge } = mergeEntries(entries, backupData.entries);
-        let mergedEntries = merge.mergedEntries;
-
-        for (const conflict of conflicts) {
-          const shouldOverwrite = await showConfirm(
-            "Entry Conflict",
-            `Conflict on ${conflict.dateKey}:\n\nCurrent:\n${formatEntryForConflict(conflict.current)}\n\nIncoming:\n${formatEntryForConflict(conflict.incoming)}`,
+        // Each differing day needs an explicit answer. Closing the question
+        // instead abandons the whole import.
+        const mergedEntries = await resolveEntryConflicts(merge.mergedEntries, conflicts, async (question) => {
+          const choice = await showChoice(
+            conflictTitle(question),
+            conflictMessage(question),
             "Use Incoming",
             "Keep Current"
           );
-
-          if (shouldOverwrite) {
-            mergedEntries = applyEntryConflictResolution(mergedEntries, conflict.dateKey, conflict.incoming);
-          }
+          return choice === "confirm" ? "incoming" : choice === "cancel" ? "current" : "abort";
+        });
+        if (!mergedEntries) {
+          await showConfirm("Import cancelled", "Nothing was changed.", "OK");
+          return;
         }
 
         setEntries(mergedEntries);
@@ -377,6 +384,8 @@ const App = () => {
         cancelLabel={modal.cancelLabel}
         onConfirm={handleModalConfirm}
         onCancel={handleModalCancel}
+        requireChoice={modal.requireChoice}
+        onDismiss={handleModalDismiss}
       />
       <SettingsMenu
         onBackup={handleBackup}
