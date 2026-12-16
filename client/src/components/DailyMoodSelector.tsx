@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { TMoodConfig, TMoodKey } from "../constants/moods";
+import { MoonPhase } from "./MoonPhase";
 
 type TProps = {
   moods: readonly TMoodConfig[];
@@ -41,6 +42,7 @@ type TDailyMoodSelectorProps = {
   onToggleDual: (checked: boolean) => void;
   onNoteChange: (note: string) => void;
   selectedDateLabel: string;
+  selectedDate: Date;
 };
 
 export const DailyMoodSelector = ({
@@ -55,9 +57,11 @@ export const DailyMoodSelector = ({
   onToggleDual,
   onNoteChange,
   selectedDateLabel,
+  selectedDate,
 }: TDailyMoodSelectorProps) => (
   <section className="selector">
     <p className="selector__eyebrow">{isTodaySelection ? `Today · ${selectedDateLabel}` : selectedDateLabel}</p>
+    <MoonPhase date={selectedDate} />
     <h1 className="selector__title">
       {isTodaySelection ? "How's your mood today?" : `Update mood for ${selectedDateLabel}`}
     </h1>

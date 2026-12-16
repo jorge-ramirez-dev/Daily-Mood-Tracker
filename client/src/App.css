@@ -240,8 +240,19 @@
   color: var(--text-soft);
 }
 
+/* Moon phase of the selected day: same colour as the date line above it. */
+.selector__moon {
+  margin: 0.55rem 0 0;
+  line-height: 0;
+  color: var(--text-soft);
+}
+
+.selector__moon-icon {
+  opacity: 0.85;
+}
+
 .selector__title {
-  margin: 0.75rem 0 0;
+  margin: 0.6rem 0 0;
   font-size: clamp(2.1rem, 6vw, 3.1rem);
 }
 

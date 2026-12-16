@@ -245,7 +245,8 @@ const App = () => {
     });
   };
 
-  const selectedDateLabel = useMemo(() => formatTodayLabel(parseDateKey(selectedDateKey)), [selectedDateKey]);
+  const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey]);
+  const selectedDateLabel = useMemo(() => formatTodayLabel(selectedDate), [selectedDate]);
 
   const handleBackup = () => {
     downloadBackup(entries);
@@ -413,6 +414,7 @@ const App = () => {
           onToggleDual={handleToggleDual}
           onNoteChange={handleNoteChange}
           selectedDateLabel={selectedDateLabel}
+          selectedDate={selectedDate}
         />
 
         <YearSelector
