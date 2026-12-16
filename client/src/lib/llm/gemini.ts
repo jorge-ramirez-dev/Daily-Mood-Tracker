@@ -1,11 +1,14 @@
 import type { TChatMessage, TLLMProvider, TStreamHandlers } from "./types";
 import { describeHttpError, readSSE } from "./sse";
 import { fetchWithRetry } from "./retry";
+import { endFromGemini, streamErrorMessage } from "./endReason";
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
 type TGeminiEvent = {
-  candidates?: { content?: { parts?: { text?: string }[] } }[];
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+  error?: unknown;
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
 };
 
@@ -13,7 +16,9 @@ type TGeminiEvent = {
 const toGeminiRole = (role: TChatMessage["role"]): "user" | "model" =>
   role === "assistant" ? "model" : "user";
 
-const handleEvent = (data: string, handlers: TStreamHandlers): void => {
+type TStreamState = { finishReason?: string; blockReason?: string; error?: string };
+
+const handleEvent = (data: string, handlers: TStreamHandlers, state: TStreamState): void => {
   let event: TGeminiEvent;
   try {
     event = JSON.parse(data) as TGeminiEvent;
@@ -21,10 +26,19 @@ const handleEvent = (data: string, handlers: TStreamHandlers): void => {
     return;
   }
 
-  const parts = event.candidates?.[0]?.content?.parts ?? [];
-  for (const part of parts) {
-    if (part.text) handlers.onDelta(part.text);
+  const error = streamErrorMessage(event);
+  if (error) {
+    state.error = error;
+    return;
   }
+
+  const candidate = event.candidates?.[0];
+  for (const part of candidate?.content?.parts ?? []) {
+    // Thought summaries are the model's notes, not part of the answer.
+    if (part.text && !part.thought) handlers.onDelta(part.text);
+  }
+  if (candidate?.finishReason) state.finishReason = candidate.finishReason;
+  if (event.promptFeedback?.blockReason) state.blockReason = event.promptFeedback.blockReason;
 
   if (event.usageMetadata?.promptTokenCount != null) {
     handlers.onUsage({
@@ -66,8 +80,18 @@ export const geminiProvider: TLLMProvider = {
         return;
       }
 
-      await readSSE(response, (data) => handleEvent(data, handlers), signal);
-      handlers.onDone();
+      const state: TStreamState = {};
+      await readSSE(
+        response,
+        (data) => {
+          handlers.onActivity?.();
+          handleEvent(data, handlers, state);
+        },
+        signal
+      );
+      if (signal.aborted) return;
+      if (state.error) handlers.onError(state.error);
+      else handlers.onDone(endFromGemini(state.finishReason, state.blockReason));
     } catch (error) {
       if (signal.aborted) return;
       handlers.onError(error instanceof Error ? error.message : "Unknown error");

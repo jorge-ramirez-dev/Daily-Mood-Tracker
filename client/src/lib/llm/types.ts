@@ -1,3 +1,5 @@
+import type { TEnd } from "./endReason";
+
 export type TLLMProviderName = "anthropic" | "openai" | "gemini";
 
 export type TChatMessage = { role: "user" | "assistant"; content: string };
@@ -25,9 +27,13 @@ export type TUsage = { inputTokens: number; outputTokens: number } | null;
 export type TStreamHandlers = {
   onDelta: (text: string) => void;
   onUsage: (usage: TUsage) => void;
-  onDone: () => void;
+  // `end` says whether the reply finished or was cut short, and why.
+  onDone: (end: TEnd) => void;
   // status = the provider's HTTP status, when the failure was an HTTP error.
   onError: (message: string, status?: number) => void;
+  // Anything arrived on the stream, text or not (keeps the stall timer quiet
+  // while a model is thinking).
+  onActivity?: () => void;
   // The provider was busy and the request is being sent again.
   onRetry?: (notice: { attempt: number; maxAttempts: number; status: number }) => void;
 };

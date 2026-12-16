@@ -1889,6 +1889,19 @@
   color: #b45309;
 }
 
+.ask-ai__cut-off {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: #b45309;
+}
+
+.ask-ai__cut-off p {
+  margin: 0;
+}
+
 .ask-ai__error {
   display: flex;
   flex-direction: column;
@@ -1954,6 +1967,10 @@
 .ask-ai__retry-note {
   font-size: 0.78rem;
   color: var(--text-muted);
+}
+
+.ask-ai__retry-note--below {
+  margin: 0.5rem 0 0;
 }
 
 /* While the answer is still being written. */
@@ -2097,5 +2114,6 @@
 :root[data-theme="dark"] {
   .md a { color: #93a8ff; }
   .ask-ai__warning { color: #fbbf24; }
+  .ask-ai__cut-off { color: #fbbf24; }
   .ask-ai__error { color: #fca5a5; }
 }
