@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { MOODS, type TMoodKey } from "./constants/moods";
 import type { TEntriesMap, TNormalizedEntry } from "./utils/types";
@@ -201,7 +201,8 @@ const App = () => {
 
         if (!confirmRestore) return;
 
-        let { mergedEntries, conflicts, stats } = mergeEntries(entries, backupData.entries);
+        const { conflicts, stats, ...merge } = mergeEntries(entries, backupData.entries);
+        let mergedEntries = merge.mergedEntries;
 
         for (const conflict of conflicts) {
           const shouldOverwrite = await showConfirm(

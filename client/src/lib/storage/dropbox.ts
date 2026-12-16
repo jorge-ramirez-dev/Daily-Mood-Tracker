@@ -51,7 +51,7 @@ export function createDropboxProvider(): TStorageProvider {
       if (!dbx) throw new Error("Not connected to Dropbox");
       try {
         const response = await dbx.filesDownload({ path: DATA_FILE_PATH });
-        const blob = (response.result as { fileBlob: Blob }).fileBlob;
+        const blob = (response.result as unknown as { fileBlob: Blob }).fileBlob;
         const text = await blob.text();
         lastSyncTime = new Date();
         return JSON.parse(text) as TEntriesMap;

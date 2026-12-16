@@ -1,6 +1,7 @@
 import type { TMoodKey } from "../constants/moods";
 import { MOODS, MONTHS } from "../constants/moods";
 import type { TAggregatedRow, TNormalizedEntry, TStoredEntry } from "./types";
+import { parseDateKeyStrict } from "./dateHelpers";
 
 const baseMoodCounts = MOODS.reduce<Record<TMoodKey, number>>((acc, mood) => {
   acc[mood.key] = 0;
@@ -77,8 +78,8 @@ export const aggregateYearData = (entries: Record<string, TStoredEntry> = {}, ye
   const template = buildEmptyYear();
 
   Object.entries(entries).forEach(([dateKey, moodValue]) => {
-    const parsed = new Date(dateKey);
-    if (Number.isNaN(parsed.getTime())) return;
+    const parsed = parseDateKeyStrict(dateKey);
+    if (!parsed) return;
     if (parsed.getFullYear() !== year) return;
     const monthIndex = parsed.getMonth();
     if (!template[monthIndex]) return;

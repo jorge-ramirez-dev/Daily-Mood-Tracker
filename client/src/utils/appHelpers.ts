@@ -1,5 +1,6 @@
 import type { TEntriesMap, TNormalizedEntry } from "./types";
 import { areEntriesEqual, normalizeEntry, serializeEntry } from "./data";
+import { parseDateKeyStrict } from "./dateHelpers";
 
 export const getTodayKey = (date: Date = new Date()): string => {
   const timezoneOffset = date.getTimezoneOffset() * 60000;
@@ -32,8 +33,8 @@ export const saveEntries = (storage: TStorageLike, storageKey: string, entries: 
 export const getAvailableYears = (entries: TEntriesMap, currentYear: number): number[] => {
   const years = new Set<number>();
   Object.keys(entries).forEach((key) => {
-    const year = new Date(key).getFullYear();
-    if (!Number.isNaN(year)) years.add(year);
+    const parsed = parseDateKeyStrict(key);
+    if (parsed) years.add(parsed.getFullYear());
   });
   years.add(currentYear);
   return Array.from(years).sort((a, b) => b - a);
@@ -41,8 +42,8 @@ export const getAvailableYears = (entries: TEntriesMap, currentYear: number): nu
 
 export const getTotalDaysTracked = (entries: TEntriesMap, year: number): number => {
   return Object.entries(entries).filter(([date, value]) => {
-    const parsed = new Date(date);
-    if (Number.isNaN(parsed.getTime()) || parsed.getFullYear() !== year) return false;
+    const parsed = parseDateKeyStrict(date);
+    if (!parsed || parsed.getFullYear() !== year) return false;
     const normalized = normalizeEntry(value);
     return Boolean(normalized?.first);
   }).length;

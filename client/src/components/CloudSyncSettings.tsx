@@ -33,7 +33,8 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
     );
     if (!confirmRestore) return;
 
-    let { mergedEntries, conflicts, stats } = mergeEntries(entries, remoteEntries);
+    const { conflicts, stats, ...merge } = mergeEntries(entries, remoteEntries);
+    let mergedEntries = merge.mergedEntries;
 
     for (const conflict of conflicts) {
       const shouldOverwrite = await showConfirm(
