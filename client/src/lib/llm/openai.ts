@@ -1,5 +1,6 @@
 import type { TChatMessage, TLLMProvider, TStreamHandlers } from "./types";
 import { describeHttpError, readSSE } from "./sse";
+import { fetchWithRetry } from "./retry";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DONE_SENTINEL = "[DONE]";
@@ -47,23 +48,26 @@ export const openaiProvider: TLLMProvider = {
     ];
 
     try {
-      const response = await fetch(resolveEndpoint(baseUrl), {
-        method: "POST",
-        signal,
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${apiKey}`,
+      const response = await fetchWithRetry(
+        resolveEndpoint(baseUrl),
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages: payloadMessages,
+            stream: true,
+            stream_options: { include_usage: true },
+          }),
         },
-        body: JSON.stringify({
-          model,
-          messages: payloadMessages,
-          stream: true,
-          stream_options: { include_usage: true },
-        }),
-      });
+        { signal, onRetry: handlers.onRetry }
+      );
 
       if (!response.ok) {
-        handlers.onError(await describeHttpError(response));
+        handlers.onError(await describeHttpError(response), response.status);
         return;
       }
 

@@ -1,5 +1,6 @@
 import type { TChatMessage, TLLMProvider, TStreamHandlers } from "./types";
 import { describeHttpError, readSSE } from "./sse";
+import { fetchWithRetry } from "./retry";
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -44,21 +45,24 @@ export const geminiProvider: TLLMProvider = {
     }));
 
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        signal,
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": apiKey,
+      const response = await fetchWithRetry(
+        endpoint,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents,
+          }),
         },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-        }),
-      });
+        { signal, onRetry: handlers.onRetry }
+      );
 
       if (!response.ok) {
-        handlers.onError(await describeHttpError(response));
+        handlers.onError(await describeHttpError(response), response.status);
         return;
       }
 

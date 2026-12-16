@@ -3,8 +3,9 @@ import type { TChatMessage, TLLMConfig, TUsage } from "../lib/llm/types";
 import type { TEntriesMap } from "../utils/types";
 import { getProvider, loadLLMConfig, saveLLMConfig } from "../lib/llm";
 import { withModelHint } from "../lib/llm/models";
+import { withStatusHint } from "../lib/llm/retry";
 import { buildMoodContext } from "../utils/moodContext";
-import { windowChatHistory } from "../utils/chatWindow";
+import { dropEmptyReply, historyForRetry, windowChatHistory } from "../utils/chatWindow";
 
 export type TAskStatus = "idle" | "streaming" | "error";
 export type TSessionUsage = { inputTokens: number; outputTokens: number };
@@ -22,6 +23,8 @@ export const useAskAI = (entries: TEntriesMap) => {
   const [status, setStatus] = useState<TAskStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+  // Shown in the waiting bubble while a busy provider is being asked again.
+  const [retryNote, setRetryNote] = useState<string | null>(null);
   const [sessionUsage, setSessionUsage] = useState<TSessionUsage>({ inputTokens: 0, outputTokens: 0 });
 
   const abortRef = useRef<AbortController | null>(null);
@@ -37,6 +40,8 @@ export const useAskAI = (entries: TEntriesMap) => {
   const stop = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    setRetryNote(null);
+    setMessages(dropEmptyReply);
     setStatus((prev) => (prev === "streaming" ? "idle" : prev));
   }, []);
 
@@ -48,21 +53,12 @@ export const useAskAI = (entries: TEntriesMap) => {
     setError(null);
   }, [stop]);
 
-  const send = useCallback(
-    async (question: string) => {
-      const trimmed = question.trim();
-      if (!trimmed || status === "streaming") return;
-      if (!config.consented || !config.apiKey) {
-        setError("Add your API key and accept the consent notice before asking.");
-        setStatus("error");
-        return;
-      }
-
+  // Sends `history` (ending in the user's question) and streams the reply.
+  const runTurn = useCallback(
+    async (history: TChatMessage[]) => {
       setError(null);
       setWarning(null);
-
-      const userMessage: TChatMessage = { role: "user", content: trimmed };
-      const history = [...messages, userMessage];
+      setRetryNote(null);
       setMessages([...history, { role: "assistant", content: "" }]);
       setStatus("streaming");
 
@@ -72,7 +68,18 @@ export const useAskAI = (entries: TEntriesMap) => {
 
       const controller = new AbortController();
       abortRef.current = controller;
-      const runawayTimer = setTimeout(() => controller.abort(), RUNAWAY_TIMEOUT_MS);
+      let timedOut = false;
+      const runawayTimer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, RUNAWAY_TIMEOUT_MS);
+
+      const fail = (message: string) => {
+        setRetryNote(null);
+        setMessages(dropEmptyReply);
+        setError(message);
+        setStatus("error");
+      };
 
       const system = buildMoodContext(entries, {
         includeNotes: config.includeNotes,
@@ -101,15 +108,18 @@ export const useAskAI = (entries: TEntriesMap) => {
         signal: controller.signal,
         handlers: {
           onDelta: (text) => {
+            setRetryNote(null);
             appendAssistant(text);
             if (assistantText.length > RUNAWAY_CHAR_LIMIT) {
               controller.abort();
-              setError("Response stopped: it grew unexpectedly large.");
-              setStatus("error");
+              fail("Response stopped: it grew unexpectedly large.");
             }
           },
           onUsage: (usage) => {
             turnUsage = usage;
+          },
+          onRetry: ({ attempt, maxAttempts }) => {
+            setRetryNote(`Provider busy, trying again (${attempt} of ${maxAttempts})`);
           },
           onDone: () => {
             const finalUsage = turnUsage;
@@ -119,22 +129,61 @@ export const useAskAI = (entries: TEntriesMap) => {
                 outputTokens: prev.outputTokens + finalUsage.outputTokens,
               }));
             }
+            setRetryNote(null);
+            setMessages(dropEmptyReply);
             setStatus("idle");
           },
-          onError: (message) => {
-            setError(withModelHint(message));
-            setStatus("error");
-          },
+          onError: (message, httpStatus) => fail(withStatusHint(withModelHint(message), httpStatus)),
         },
       });
 
       clearTimeout(runawayTimer);
-      abortRef.current = null;
+      // An aborted request ends without onDone/onError; say why it stopped.
+      if (timedOut) fail("The provider took too long to answer. Press Retry, or pick another model in Settings.");
+      if (abortRef.current === controller) abortRef.current = null;
     },
-    [config, entries, messages, status]
+    [config, entries]
   );
+
+  const send = useCallback(
+    async (question: string) => {
+      const trimmed = question.trim();
+      if (!trimmed || status === "streaming") return;
+      if (!config.consented || !config.apiKey) {
+        setError("Add your API key and accept the consent notice before asking.");
+        setStatus("error");
+        return;
+      }
+      await runTurn([...messages, { role: "user", content: trimmed }]);
+    },
+    [config.apiKey, config.consented, messages, runTurn, status]
+  );
+
+  // Asks the last question again after a failure, without retyping it.
+  const retryHistory = status === "error" ? historyForRetry(messages) : null;
+  const canRetry = retryHistory !== null && config.consented && config.apiKey.length > 0;
+  const retry = useCallback(async () => {
+    if (status !== "error") return;
+    const history = historyForRetry(messages);
+    if (history) await runTurn(history);
+  }, [messages, runTurn, status]);
 
   const isReady = config.consented && config.apiKey.length > 0;
 
-  return { config, updateConfig, messages, status, error, warning, sessionUsage, send, stop, clear, isReady };
+  return {
+    config,
+    updateConfig,
+    messages,
+    status,
+    error,
+    warning,
+    retryNote,
+    sessionUsage,
+    send,
+    stop,
+    clear,
+    retry,
+    canRetry,
+    isReady,
+  };
 };

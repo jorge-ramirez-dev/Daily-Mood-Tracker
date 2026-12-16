@@ -26,7 +26,10 @@ export type TStreamHandlers = {
   onDelta: (text: string) => void;
   onUsage: (usage: TUsage) => void;
   onDone: () => void;
-  onError: (message: string) => void;
+  // status = the provider's HTTP status, when the failure was an HTTP error.
+  onError: (message: string, status?: number) => void;
+  // The provider was busy and the request is being sent again.
+  onRetry?: (notice: { attempt: number; maxAttempts: number; status: number }) => void;
 };
 
 export type TLLMProvider = {
