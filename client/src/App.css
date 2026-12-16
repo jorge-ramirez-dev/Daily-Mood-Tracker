@@ -11,6 +11,29 @@
   --surface-shadow: rgba(15, 23, 42, 0.08);
   --grid-header-bg: rgba(79, 70, 229, 0.08);
   --grid-spacer-bg: rgba(236, 241, 255, 0.9);
+  --page-base: #e2e8f0;
+  /* Mood colours. Each theme picks its own steps so every mood clears 3:1 on
+     the chart surface and the set stays tellable apart with red-green colour
+     blindness. "-ink" is the text colour to use on top of the solid fill. */
+  --mood-great: #2563eb;
+  --mood-great-ink: #ffffff;
+  --mood-good: #10b981;
+  --mood-good-ink: #0f172a;
+  --mood-okay: #facc15;
+  --mood-okay-ink: #0f172a;
+  --mood-bad: #dc2626;
+  --mood-bad-ink: #ffffff;
+  --mood-awful: #000000;
+  --mood-awful-ink: #ffffff;
+  --cell-empty: rgba(148, 163, 184, 0.14);
+  --cell-ring: #0f172a;
+  --cell-ring-contrast: #ffffff;
+  --cell-selected-ring: #0284c7;
+  --chart-grid: rgba(100, 116, 139, 0.22);
+  --chart-axis: rgba(100, 116, 139, 0.55);
+  --chart-gap: #f6f8ff;
+  --tooltip-bg: #ffffff;
+  color-scheme: light;
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
@@ -121,7 +144,6 @@
   width: 1rem;
   height: 1rem;
   border-radius: 0.35rem;
-  box-shadow: inset 0 0 1px rgba(15, 23, 42, 0.4);
 }
 
 .grid-wrapper {
@@ -176,18 +198,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-left: 1px solid rgba(15, 23, 42, 0.05);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+  border-left: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--surface-border);
 }
 
 .grid__cell--total {
-  border-top: 2px solid rgba(15, 23, 42, 0.15);
+  border-top: 2px solid var(--surface-border-strong);
 }
 
 .grid__value {
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  color: #fff;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.grid__value--zero {
+  color: var(--text-soft);
+  font-weight: 500;
 }
 
 .selector {
@@ -657,7 +685,7 @@
   text-transform: uppercase;
   letter-spacing: 0.3em;
   font-size: 0.7rem;
-  color: #cbd5f5;
+  color: var(--text-muted);
 }
 
 .overview__title {
@@ -767,11 +795,13 @@
 }
 
 .year-grid__cell--empty {
-  background: rgba(148, 163, 184, 0.1);
+  background: var(--cell-empty);
 }
 
+/* A note without a mood: a dot on an empty cell, so it cannot be mistaken for
+   any mood colour in either theme. */
 .year-grid__cell--note-only {
-  background: #9ca3af;
+  background: radial-gradient(circle, var(--text-muted) 0 3px, transparent 3.5px), var(--cell-empty);
 }
 
 .year-grid__cell--disabled {
@@ -780,12 +810,12 @@
 }
 
 .year-grid__cell--today {
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 0 0 2px var(--cell-ring), inset 0 0 0 3px var(--cell-ring-contrast);
   transform: scale(1.05);
 }
 
 .year-grid__cell--selected {
-  box-shadow: inset 0 0 0 2px rgba(56, 189, 248, 0.9);
+  box-shadow: inset 0 0 0 2px var(--cell-selected-ring), inset 0 0 0 3px var(--cell-ring-contrast);
   transform: scale(1.05);
 }
 
@@ -859,6 +889,61 @@
 .chart {
   width: 100%;
   height: 18rem;
+}
+
+.chart .recharts-cartesian-axis-tick-value {
+  fill: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.chart-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.chart-panel__header .section-title {
+  margin: 0;
+}
+
+.chart-tooltip {
+  background: var(--tooltip-bg);
+  border: 1px solid var(--surface-border-strong);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  box-shadow: 0 12px 30px var(--surface-shadow);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  min-width: 10rem;
+}
+
+.chart-tooltip__title {
+  margin: 0 0 0.4rem;
+  font-weight: 700;
+}
+
+.chart-tooltip__row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tooltip__swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+}
+
+.chart-tooltip__share {
+  color: var(--text-muted);
+  min-width: 2.5rem;
+  text-align: right;
 }
 
 .app__footer {
@@ -1078,7 +1163,7 @@
   background: var(--surface-subtle);
 }
 
-@media (prefers-color-scheme: dark) {
+:root[data-theme="dark"] {
   .cloud-sync__badge--syncing { background: rgba(29, 78, 216, 0.25); color: #93c5fd; }
   .cloud-sync__badge--synced  { background: rgba(21, 128, 61, 0.25); color: #86efac; }
   .cloud-sync__badge--error   { background: rgba(185, 28, 28, 0.25); color: #fca5a5; }
@@ -1091,29 +1176,62 @@
 
 /* ─────────────────────────────────────────────── */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page-bg: radial-gradient(circle at top, #0f172a 0%, #0b1324 60%, #020617 100%);
-    --text-primary: #e2e8f0;
-    --text-muted: #cbd5f5;
-    --text-soft: #a5b4fc;
-    --surface: rgba(15, 23, 42, 0.9);
-    --surface-muted: rgba(26, 34, 53, 0.85);
-    --surface-subtle: rgba(148, 163, 184, 0.2);
-    --surface-border: rgba(148, 163, 184, 0.25);
-    --surface-border-strong: rgba(148, 163, 184, 0.4);
-    --surface-shadow: rgba(2, 6, 23, 0.6);
-    --grid-header-bg: rgba(15, 23, 42, 0.85);
-    --grid-spacer-bg: rgba(15, 23, 42, 0.7);
-  }
+:root[data-theme="dark"] {
+  --page-bg: radial-gradient(circle at top, #0f172a 0%, #0b1324 60%, #020617 100%);
+  --text-primary: #e2e8f0;
+  --text-muted: #cbd5f5;
+  --text-soft: #a5b4fc;
+  --surface: rgba(15, 23, 42, 0.9);
+  --surface-muted: rgba(26, 34, 53, 0.85);
+  --surface-subtle: rgba(148, 163, 184, 0.2);
+  --surface-border: rgba(148, 163, 184, 0.25);
+  --surface-border-strong: rgba(148, 163, 184, 0.4);
+  --surface-shadow: rgba(2, 6, 23, 0.6);
+  --grid-header-bg: rgba(15, 23, 42, 0.85);
+  --grid-spacer-bg: rgba(15, 23, 42, 0.7);
+  --page-base: #020617;
+  --mood-great: #3b82f6;
+  --mood-great-ink: #0f172a;
+  --mood-good: #34d399;
+  --mood-good-ink: #0f172a;
+  --mood-okay: #f59e0b;
+  --mood-okay-ink: #0f172a;
+  --mood-bad: #ef4444;
+  --mood-bad-ink: #0f172a;
+  --mood-awful: #e2e8f0;
+  --mood-awful-ink: #0f172a;
+  --cell-empty: rgba(148, 163, 184, 0.13);
+  --cell-ring: #ffffff;
+  --cell-ring-contrast: #0f172a;
+  --cell-selected-ring: #38bdf8;
+  --chart-grid: rgba(148, 163, 184, 0.18);
+  --chart-axis: rgba(148, 163, 184, 0.45);
+  --chart-gap: #1a2235;
+  --tooltip-bg: #1e293b;
+  color-scheme: dark;
+}
 
+:root[data-theme="dark"] {
   .pill--neutral {
     background: rgba(148, 163, 184, 0.25);
     color: #f8fafc;
   }
 
-  .year-grid__cell--empty {
-    background: rgba(148, 163, 184, 0.15);
+  .pill--best {
+    background: rgba(59, 130, 246, 0.18);
+    color: #93c5fd;
+    border-color: rgba(59, 130, 246, 0.45);
+  }
+
+  .pill--tough {
+    background: rgba(244, 63, 94, 0.18);
+    color: #fda4af;
+    border-color: rgba(244, 63, 94, 0.45);
+  }
+
+  .settings-menu__item--danger,
+  .settings-menu__item--danger svg {
+    color: #f87171;
   }
 
   .year-grid__cell--disabled {
@@ -1251,7 +1369,7 @@
   background: var(--surface-subtle);
 }
 
-@media (prefers-color-scheme: dark) {
+:root[data-theme="dark"] {
   .llm-settings__caution,
   .llm-settings__gate {
     color: #fbbf24;
@@ -1508,7 +1626,7 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
+:root[data-theme="dark"] {
   .ask-ai__warning { color: #fbbf24; }
   .ask-ai__error { color: #fca5a5; }
 }
