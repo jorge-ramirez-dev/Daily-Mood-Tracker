@@ -13,7 +13,7 @@ https://daily-mood-tracker-blue.vercel.app/
 ### Mood Logging
 
 - **Five mood levels** — Great (blue), Good (green), Okay (yellow), Bad (red), and Awful (black). Each mood is mapped to a distinct color that carries through every visualization in the app.
-- **Light and dark theme** — The app follows your system setting until you pick one with "Dark mode" / "Light mode" in the menu; the choice is remembered on that device. Mood colors are identical in both themes; in dark mode mood marks get a thin light outline so the black "Awful" stays visible.
+- **Light and dark theme** — The app follows your system setting until you pick one with "Dark mode" / "Light mode" in the menu; the choice is remembered on that device. Mood colors are identical in both themes; in dark mode the mood buttons, legend and chart get a thin light outline so the black "Awful" stays visible (the year grid has no outlines).
 - **Split-day tracking** — Toggle "Split this day between two moods" to record a morning mood and an afternoon mood separately. Split days render as a diagonal two-color cell in the year grid.
 - **Daily notes** — Attach an optional note (up to 500 characters) to any day. Notes are preserved during merges and backups, with per-entry conflict resolution when two versions of the same note collide.
 - **Edit any past day** — Click any cell in the year-at-a-glance grid to jump to that day's entry. The selector updates to show the selected date and lets you change the mood or note. Clicking anywhere outside the grid or selector resets back to today.

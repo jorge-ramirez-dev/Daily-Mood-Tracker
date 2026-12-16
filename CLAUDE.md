@@ -24,7 +24,7 @@ The client app uses localStorage for data persistence, with cloud sync to user-o
 
 ### Theming
 - Theme is `data-theme="light|dark"` on `<html>`, set before paint by the inline script in `client/index.html` and afterwards by `hooks/useTheme.ts` (storage key `mood-tracker.theme`; absent = follow the OS). Dark overrides live under `:root[data-theme="dark"]` in `App.css`; do not add `prefers-color-scheme` media queries.
-- Mood colours are CSS variables (`--mood-great` … `--mood-awful`, plus `-ink` for text on the solid fill), exposed as `MOODS[n].color` / `.ink`. Never hard-code a mood hex in a component. The palette is the same in both themes by decision: do not add dark-mode mood colours. Dark mode keeps black "Awful" visible with `--mood-outline`.
+- Mood colours are CSS variables (`--mood-great` … `--mood-awful`, plus `-ink` for text on the solid fill), exposed as `MOODS[n].color` / `.ink`. Never hard-code a mood hex in a component. The palette is the same in both themes by decision: do not add dark-mode mood colours. Dark mode keeps black "Awful" visible with `--mood-outline` on buttons, legend and chart only; grid cells must stay without outlines.
 
 ## Commands
 
