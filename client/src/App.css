@@ -1643,9 +1643,124 @@
 }
 
 .ask-ai__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin: 0;
   font-size: 0.8125rem;
   color: #b91c1c;
+}
+
+.ask-ai__error p {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ask-ai__retry {
+  padding: 0.35rem 0.9rem;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ask-ai__retry:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Waiting for the first words of an answer: three dots that rise in turn. */
+.ask-ai__message--waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+}
+
+.ask-ai__typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ask-ai__typing span {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--text-muted);
+  animation: ask-ai-typing 1.2s ease-in-out infinite;
+}
+
+.ask-ai__typing span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.ask-ai__typing span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.ask-ai__retry-note {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* While the answer is still being written. */
+.ask-ai__caret {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: 0.3rem;
+  border-radius: 999px;
+  background: var(--text-muted);
+  animation: ask-ai-caret 1s ease-in-out infinite;
+}
+
+@keyframes ask-ai-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-0.3rem);
+    opacity: 1;
+  }
+}
+
+@keyframes ask-ai-caret {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+
+/* No movement for people who asked for less of it: a slow fade instead. */
+@media (prefers-reduced-motion: reduce) {
+  .ask-ai__typing span,
+  .ask-ai__caret {
+    animation: ask-ai-fade 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes ask-ai-fade {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.9;
+  }
 }
 
 .ask-ai__footer {

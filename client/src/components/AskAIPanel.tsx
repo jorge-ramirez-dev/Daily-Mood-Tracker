@@ -31,7 +31,7 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [ai.messages]);
+  }, [ai.messages, ai.error, ai.retryNote]);
 
   // Land on Settings first when the panel opens unconfigured.
   useEffect(() => {
@@ -93,14 +93,45 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                   ))}
                 </div>
               ) : (
-                ai.messages.map((message, index) => (
-                  <div key={index} className={`ask-ai__message ask-ai__message--${message.role}`}>
-                    {message.content || (ai.status === "streaming" ? "…" : "")}
-                  </div>
-                ))
+                ai.messages.map((message, index) => {
+                  const isPending =
+                    ai.status === "streaming" && index === ai.messages.length - 1 && message.role === "assistant";
+                  if (isPending && !message.content) {
+                    return (
+                      <div
+                        key={index}
+                        className="ask-ai__message ask-ai__message--assistant ask-ai__message--waiting"
+                        role="status"
+                        aria-label={ai.retryNote ?? "Waiting for the answer"}
+                      >
+                        <span className="ask-ai__typing" aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                        {ai.retryNote && <span className="ask-ai__retry-note">{ai.retryNote}</span>}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={index} className={`ask-ai__message ask-ai__message--${message.role}`}>
+                      {message.content}
+                      {isPending && <span className="ask-ai__caret" aria-hidden="true" />}
+                    </div>
+                  );
+                })
               )}
               {ai.warning && <p className="ask-ai__warning">{ai.warning}</p>}
-              {ai.error && <p className="ask-ai__error">{ai.error}</p>}
+              {ai.error && (
+                <div className="ask-ai__error" role="alert">
+                  <p>{ai.error}</p>
+                  {ai.canRetry && (
+                    <button type="button" className="ask-ai__retry" onClick={() => void ai.retry()}>
+                      Retry
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <footer className="ask-ai__footer">
