@@ -118,6 +118,22 @@ export const LLMSettings = ({ config, onUpdateConfig }: TProps) => {
       <label className="llm-settings__checkbox">
         <input
           type="checkbox"
+          checked={config.includeDaily}
+          onChange={(event) => onUpdateConfig({ includeDaily: event.target.checked })}
+        />
+        <span>
+          Include my day-by-day moods
+          <em className="llm-settings__caution">
+            {" "}
+            — off: only totals and averages (per month, per weekday) are sent. On: the mood of every logged day is
+            sent too, so the AI can find streaks and specific dates.
+          </em>
+        </span>
+      </label>
+
+      <label className="llm-settings__checkbox">
+        <input
+          type="checkbox"
           checked={config.includeNotes}
           onChange={(event) => onUpdateConfig({ includeNotes: event.target.checked })}
         />
