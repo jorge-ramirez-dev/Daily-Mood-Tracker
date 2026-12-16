@@ -49,23 +49,49 @@ Toggle "Show yearly overview" to expand a full analytics dashboard for the selec
 
 All data operations are accessible through the settings menu (hamburger icon in the top corner):
 
-- **Backup** — Export all mood entries to a timestamped JSON file (`mood-tracker-backup-YYYY-MM-DD.json`). The backup includes a version field and the complete entries map.
-- **Restore** — Import a previously exported JSON backup. The restore process:
-  1. Validates the file format and version
+- **Backup** — Export all mood entries to a timestamped CSV file (`mood-tracker-backup-YYYY-MM-DD.csv`), one row per day. See [Data format](#data-format).
+- **Restore** — Import a backup. Both the current CSV format and JSON backups from older versions are accepted; the format is detected from the file's content. The restore process:
+  1. Reads the file and reports any rows it could not understand (unreadable date, unknown mood)
   2. Shows a confirmation modal with the number of incoming entries
-  3. Merges incoming entries with existing data (incoming moods overwrite, existing notes are preserved by default)
-  4. For each note conflict (both sides have a different note for the same date), prompts with a side-by-side comparison to choose "Use Incoming" or "Keep Current"
-  5. Reports success or failure via modal
+  3. Merges incoming entries with existing data: days you don't have are added, identical days are skipped
+  4. For each day that differs (mood or note), prompts with both versions to choose "Use Incoming" or "Keep Current"
+  5. Reports how many days were added, unchanged, and reviewed
 - **Clear** — Delete all entries after a confirmation prompt showing exactly how many entries will be removed.
+
+### Data format
+
+Mood data is stored, backed up, and synced as CSV: one row per logged day, sorted by date.
+
+```csv
+date,mood,mood2,note
+2025-01-02,Bad,,"slept badly, long day"
+2025-01-03,Good,Okay,
+2025-01-04,,,note without a mood
+```
+
+| Column  | Content |
+| ------- | ------- |
+| `date`  | `YYYY-MM-DD` |
+| `mood`  | `Great`, `Good`, `Okay`, `Bad` or `Awful`. Blank for a note-only day |
+| `mood2` | Second mood of a split day, otherwise blank |
+| `note`  | Free text, quoted per RFC 4180 when it contains commas, quotes or line breaks |
+
+Why CSV: it is roughly 35–45% smaller than the previous JSON files, opens directly in any spreadsheet, diffs line by line, and can be pasted into an AI assistant as is. Columns are matched by header name, so extra columns are ignored.
+
+**Coming from the JSON format.** Older versions stored data as JSON. That still works everywhere:
+
+- A device that still holds JSON data keeps working, and keeps saving JSON, until you convert it. On first load the app offers to convert ("Switch to the new data format?"); if you decline, **Convert to CSV** stays in the settings menu.
+- Converting is lossless and verified by reading the result back. The original JSON is kept on the device, untouched, until you use **Clear**.
+- JSON backup files can still be imported, and the JSON file in Google Drive is still read when no CSV file exists there yet.
 
 ### Cloud Sync (BYOS — Bring Your Own Storage)
 
 Sync mood data across devices using your own cloud storage. Data is written directly to your personal Google Drive — it never passes through any intermediary server.
 
-- **Google Drive** — Authenticates via Google's OAuth redirect flow (no popups, so it works reliably on mobile browsers and with strict cross-origin policies), stores data as `mood-tracker-data.json` in Drive's hidden `appDataFolder` (invisible in your Drive UI, scoped only to this app). Tokens persist in localStorage with expiry checking and automatic reconnection on reload. Google issues one-hour tokens to browser apps; when one expires the panel returns to "Connect" with a message instead of failing silently.
+- **Google Drive** — Authenticates via Google's OAuth redirect flow (no popups, so it works reliably on mobile browsers and with strict cross-origin policies), stores data as `mood-tracker-data.csv` in Drive's hidden `appDataFolder` (invisible in your Drive UI, scoped only to this app). Tokens persist in localStorage with expiry checking and automatic reconnection on reload. Google issues one-hour tokens to browser apps; when one expires the panel returns to "Connect" with a message instead of failing silently.
 - **Dropbox** — Provider implemented with PKCE OAuth flow (currently disabled in the UI while the callback handler is being finalized).
 - **Backup to Drive** — Pushes your current local entries to Drive. The remote copy is read first: if Drive holds days this device lacks (or days that differ), you are asked whether to merge them in before backing up or to overwrite Drive. Nothing in Drive is discarded without that confirmation.
-- **Restore from Drive** — Pulls the remote file and merges it with local entries using the same merge strategy as JSON restore, including per-note conflict resolution.
+- **Restore from Drive** — Pulls the remote file and merges it with local entries using the same merge strategy as a file restore, including per-day conflict resolution. If Drive only has the `mood-tracker-data.json` file written by an older version, that is read instead; the next backup writes the CSV file and leaves the JSON file untouched.
 - **Status indicators** — Real-time badge showing sync state: Idle, Syncing, Synced, or Error, along with last sync timestamp.
 - **Connect/Disconnect** — Connect to a provider from the Cloud Sync panel in settings. Disconnect at any time to revoke access and clear stored tokens.
 

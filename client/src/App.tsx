@@ -1,25 +1,32 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { MOODS, type TMoodKey } from "./constants/moods";
 import type { TEntriesMap, TNormalizedEntry } from "./utils/types";
-import { aggregateYearData, normalizeEntry, serializeEntry } from "./utils/data";
+import { aggregateYearData, isEmptyEntry, normalizeEntry } from "./utils/data";
 import { DailyMoodSelector } from "./components/DailyMoodSelector";
 import { OverviewPanel } from "./components/OverviewPanel";
 import { YearSelector } from "./components/YearSelector";
 import {
   applyEntryConflictResolution,
+  describeImportSource,
   formatEntryForConflict,
-  createBackupData,
   downloadBackup,
   formatTodayLabel,
   getAvailableYears,
   getTodayKey,
   getTotalDaysTracked,
-  loadEntries,
   mergeEntries,
   parseBackupFile,
-  saveEntries,
 } from "./utils/appHelpers";
+import {
+  clearLegacyCopies,
+  compareFormatSizes,
+  convertStoreToCsv,
+  dismissMigration,
+  isMigrationDismissed,
+  loadStore,
+  saveStore,
+} from "./utils/entriesStore";
 import { parseDateKey } from "./utils/dateHelpers";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { ConfirmModal } from "./components/ConfirmModal";
@@ -29,7 +36,6 @@ import { AskAIPanel } from "./components/AskAIPanel";
 import { useConfirmModal } from "./hooks/useConfirmModal";
 import { captureGoogleOAuthRedirect } from "./lib/storage/googleDrive";
 
-const ENTRIES_STORAGE_KEY = "mood-tracker.daily.entries";
 const CURRENT_YEAR = new Date().getFullYear();
 
 // Dark-launch switch: the Ask AI feature only appears when explicitly enabled,
@@ -40,10 +46,17 @@ const ASK_AI_ENABLED = import.meta.env.VITE_ENABLE_ASK_AI === "true";
 // back with a token in the URL fragment, store it and reopen the sync panel.
 const RETURNED_FROM_OAUTH = captureGoogleOAuthRedirect();
 
+const getStorage = (): Storage | null => (typeof window === "undefined" ? null : window.localStorage);
+
+const formatKilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
+
 const App = () => {
-  const [entries, setEntries] = useState<TEntriesMap>(() =>
-    loadEntries(typeof window === "undefined" ? null : window.localStorage, ENTRIES_STORAGE_KEY)
-  );
+  // Read once: which entries this device has, and which format they are in.
+  const [initialStore] = useState(() => loadStore(getStorage()));
+  const [entries, setEntries] = useState<TEntriesMap>(initialStore.entries);
+  // "json" only on a device that still holds data in the old JSON store and
+  // has not converted yet; such a device keeps saving JSON until it does.
+  const [storeFormat, setStoreFormat] = useState(initialStore.format);
   const [showOverview, setShowOverview] = useState(false);
   const todayKey = getTodayKey();
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
@@ -53,10 +66,72 @@ const App = () => {
   const [showAskAI, setShowAskAI] = useState(false);
   const { modal, showConfirm, handleConfirm: handleModalConfirm, handleCancel: handleModalCancel } = useConfirmModal();
 
+  // Persist on change only. Not on mount: rewriting an untouched store would
+  // normalize it for no reason (and drop anything this version cannot read).
+  const savedEntriesRef = useRef(entries);
+  const storageWarningShownRef = useRef(false);
   useEffect(() => {
-    const storage = typeof window === "undefined" ? null : window.localStorage;
-    saveEntries(storage, ENTRIES_STORAGE_KEY, entries);
-  }, [entries]);
+    if (savedEntriesRef.current === entries) return;
+    savedEntriesRef.current = entries;
+    const saved = saveStore(getStorage(), entries, storeFormat);
+    if (!saved && !storageWarningShownRef.current) {
+      storageWarningShownRef.current = true;
+      void showConfirm(
+        "Could not save",
+        "Your browser refused to store the latest change (storage may be full or blocked). Use Backup in the menu to download your data so nothing is lost.",
+        "OK"
+      );
+    }
+  }, [entries, storeFormat, showConfirm]);
+
+  const convertToCsv = useCallback(async () => {
+    const storage = getStorage();
+    const converted = convertStoreToCsv(storage, entries);
+    if (!converted) {
+      await showConfirm(
+        "Conversion failed",
+        "The data could not be converted, so nothing was changed. Your data is still saved in the JSON format.",
+        "OK"
+      );
+      return;
+    }
+    setStoreFormat("csv");
+    await showConfirm(
+      "Converted to CSV",
+      `${Object.keys(entries).length} days are now saved in the CSV format. A copy of the old JSON data is kept on this device until you use Clear.`,
+      "OK"
+    );
+  }, [entries, showConfirm]);
+
+  const promptConvertToCsv = useCallback(async () => {
+    const { jsonBytes, csvBytes, savedPercent } = compareFormatSizes(getStorage(), entries);
+    const sizeLine =
+      savedPercent >= 5
+        ? `The same data takes ${formatKilobytes(csvBytes)} instead of ${formatKilobytes(jsonBytes)} (${savedPercent}% smaller).`
+        : "It holds exactly the same data.";
+
+    const accepted = await showConfirm(
+      "Switch to the new data format?",
+      `Your mood data on this device is saved in the older JSON format. The app now uses CSV: one line per day, which opens in any spreadsheet and is easier to hand to an AI assistant. ${sizeLine}\n\nNothing is deleted. A copy of your JSON data stays on this device, and old JSON backups can still be imported.`,
+      "Convert to CSV",
+      "Not now"
+    );
+    if (!accepted) {
+      dismissMigration(getStorage());
+      return;
+    }
+    await convertToCsv();
+  }, [entries, showConfirm, convertToCsv]);
+
+  // Offer the conversion once to a device that still stores JSON. Declining is
+  // remembered; "Convert to CSV" stays available in the settings menu.
+  const migrationPromptedRef = useRef(false);
+  useEffect(() => {
+    if (migrationPromptedRef.current) return;
+    if (storeFormat !== "json" || isMigrationDismissed(getStorage())) return;
+    migrationPromptedRef.current = true;
+    void promptConvertToCsv();
+  }, [storeFormat, promptConvertToCsv]);
 
   useEffect(() => {
     if (selectedDateKey === todayKey) return undefined;
@@ -104,16 +179,11 @@ const App = () => {
         note: null,
       };
       const next = updater(normalized);
-      if (!next || (!next.first && !next.note)) {
+      if (!next || isEmptyEntry(next)) {
         const { [dateKey]: _omitted, ...rest } = prev;
         return rest;
       }
-      const serialized = serializeEntry(next);
-      if (!serialized) {
-        const { [dateKey]: _omit, ...rest } = prev;
-        return rest;
-      }
-      return { ...prev, [dateKey]: serialized };
+      return { ...prev, [dateKey]: next };
     });
   };
 
@@ -167,13 +237,14 @@ const App = () => {
   const selectedDateLabel = useMemo(() => formatTodayLabel(parseDateKey(selectedDateKey)), [selectedDateKey]);
 
   const handleBackup = () => {
-    downloadBackup(createBackupData(entries));
+    downloadBackup(entries);
   };
 
   const handleRestore = () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".json";
+    // CSV is the current format; JSON backups from older versions still import.
+    input.accept = ".csv,.json,text/csv,application/json";
     input.style.display = "none";
     document.body.appendChild(input);
 
@@ -191,10 +262,11 @@ const App = () => {
       try {
         const backupData = await parseBackupFile(file);
         const incomingCount = Object.keys(backupData.entries).length;
+        const sourceNote = describeImportSource(backupData);
 
         const confirmRestore = await showConfirm(
           "Import Data",
-          `This will merge ${incomingCount} entries with your current data. Identical entries are skipped; differing days are shown for you to resolve.`,
+          `This will merge ${incomingCount} entries with your current data. Identical entries are skipped; differing days are shown for you to resolve.${sourceNote ? `\n\n${sourceNote}` : ""}`,
           "Continue",
           "Cancel"
         );
@@ -217,10 +289,6 @@ const App = () => {
           }
         }
 
-        const storage = typeof window === "undefined" ? null : window.localStorage;
-        if (!storage) return;
-
-        storage.setItem(ENTRIES_STORAGE_KEY, JSON.stringify(mergedEntries));
         setEntries(mergedEntries);
         setSelectedYear(CURRENT_YEAR);
         setSelectedDateKey(todayKey);
@@ -241,6 +309,7 @@ const App = () => {
   };
 
   const handleClear = () => {
+    clearLegacyCopies(getStorage());
     setEntries({});
     setSelectedYear(CURRENT_YEAR);
     setSelectedDateKey(todayKey);
@@ -263,6 +332,7 @@ const App = () => {
         onClear={handleClear}
         onToggleSync={() => setShowSync((prev) => !prev)}
         onToggleAskAI={ASK_AI_ENABLED ? () => setShowAskAI((prev) => !prev) : undefined}
+        onConvertFormat={storeFormat === "json" ? () => void promptConvertToCsv() : undefined}
         entryCount={Object.keys(entries).length}
       />
 

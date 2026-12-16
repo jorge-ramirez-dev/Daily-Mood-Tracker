@@ -2,7 +2,7 @@ import { MOODS, type TMonthLabel } from "../constants/moods";
 import { MOOD_WEIGHTS } from "../constants/moodWeights";
 import { aggregateYearData, normalizeEntry } from "./data";
 import { getAvailableYears, getTotalDaysTracked } from "./appHelpers";
-import type { TAggregatedRow, TEntriesMap } from "./types";
+import type { TAggregatedRow, TLegacyEntriesMap as TEntriesMap } from "./types";
 
 export type TBuildMoodContextOptions = { includeNotes: boolean };
 

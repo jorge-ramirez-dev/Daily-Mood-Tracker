@@ -1,11 +1,18 @@
-import { SyncSessionExpiredError, type TStorageProvider } from "./types";
+import {
+  CLOUD_CSV_FILE_NAME,
+  CLOUD_LEGACY_JSON_FILE_NAME,
+  SyncSessionExpiredError,
+  type TStorageProvider,
+} from "./types";
 import type { TEntriesMap } from "../../utils/types";
+import { decodeEntries, entriesToCsv } from "../../utils/entriesCodec";
 
 // Trimmed: a stray space in the env var URL-encodes into the auth request and
 // makes Google reject the client_id with invalid_client.
 const CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string)?.trim();
 const SCOPES = "https://www.googleapis.com/auth/drive.appdata";
-const DATA_FILE_NAME = "mood-tracker-data.json";
+const DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files";
+const DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 
@@ -123,15 +130,33 @@ export function createGoogleDriveProvider(): TStorageProvider {
     }
   };
 
-  const findDataFile = async (): Promise<string | null> => {
+  const findFile = async (name: string): Promise<string | null> => {
     const response = await gapi.client.drive.files.list({
       spaces: "appDataFolder",
-      q: `name = '${DATA_FILE_NAME}'`,
+      q: `name = '${name}'`,
       fields: "files(id)",
     });
     const files = response.result.files;
     return files && files.length > 0 ? (files[0].id ?? null) : null;
   };
+
+  // File content goes through fetch rather than gapi so the body is sent and
+  // decoded as UTF-8 text with an explicit content type. fetch only rejects on
+  // network failure, so a refused request is turned into the same
+  // { status, result } rejection gapi produces and handled by withAuth.
+  const driveFetch = async (token: string, url: string, init: RequestInit = {}): Promise<Response> => {
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      throw { status: response.status, result: await response.json().catch(() => null) };
+    }
+    return response;
+  };
+
+  const downloadFile = async (token: string, fileId: string): Promise<string> =>
+    (await driveFetch(token, `${DRIVE_FILES_URL}/${fileId}?alt=media`)).text();
 
   return {
     name: "googleDrive" as const,
@@ -170,45 +195,31 @@ export function createGoogleDriveProvider(): TStorageProvider {
     },
 
     load: () =>
-      withAuth("Could not read from Google Drive", async () => {
-        const fileId = await findDataFile();
-        if (!fileId) return {};
-        const response = await gapi.client.drive.files.get({ fileId, alt: "media" });
-        const parsed: unknown = JSON.parse(response.body);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          throw new Error("The data file in Google Drive is not in a format this app understands");
-        }
+      withAuth("Could not read from Google Drive", async (token) => {
+        const fileId = (await findFile(CLOUD_CSV_FILE_NAME)) ?? (await findFile(CLOUD_LEGACY_JSON_FILE_NAME));
+        if (!fileId) return { entries: {}, format: "csv" as const, skipped: 0 };
+        const decoded = decodeEntries(await downloadFile(token, fileId));
         lastSyncTime = new Date();
-        return parsed as TEntriesMap;
+        return decoded;
       }),
 
     save: (entries: TEntriesMap) =>
       withAuth("Could not save to Google Drive", async (token) => {
-        const content = JSON.stringify(entries);
-        const fileId = await findDataFile();
+        const content = entriesToCsv(entries);
+        const fileId = await findFile(CLOUD_CSV_FILE_NAME);
 
         if (fileId) {
-          await gapi.client.request({
-            path: `/upload/drive/v3/files/${fileId}`,
+          await driveFetch(token, `${DRIVE_UPLOAD_URL}/${fileId}?uploadType=media`, {
             method: "PATCH",
-            params: { uploadType: "media" },
+            headers: { "Content-Type": "text/csv; charset=utf-8" },
             body: content,
           });
         } else {
-          const metadata = { name: DATA_FILE_NAME, parents: ["appDataFolder"] };
+          const metadata = { name: CLOUD_CSV_FILE_NAME, parents: ["appDataFolder"], mimeType: "text/csv" };
           const form = new FormData();
           form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-          form.append("file", new Blob([content], { type: "application/json" }));
-          const response = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
-            body: form,
-          });
-          // fetch only rejects on network failure; without this check a refused
-          // upload (expired token, quota, 5xx) was reported as a successful backup.
-          if (!response.ok) {
-            throw { status: response.status, result: await response.json().catch(() => null) };
-          }
+          form.append("file", new Blob([content], { type: "text/csv" }));
+          await driveFetch(token, `${DRIVE_UPLOAD_URL}?uploadType=multipart`, { method: "POST", body: form });
         }
 
         lastSyncTime = new Date();

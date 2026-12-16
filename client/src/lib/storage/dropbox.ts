@@ -1,12 +1,28 @@
 import { Dropbox, DropboxAuth } from "dropbox";
-import type { TStorageProvider } from "./types";
+import { CLOUD_CSV_FILE_NAME, CLOUD_LEGACY_JSON_FILE_NAME, type TStorageProvider } from "./types";
 import type { TEntriesMap } from "../../utils/types";
+import { decodeEntries, entriesToCsv } from "../../utils/entriesCodec";
 
 const CLIENT_ID = (import.meta.env.VITE_DROPBOX_CLIENT_ID as string)?.trim();
-const DATA_FILE_PATH = "/mood-tracker-data.json";
+const CSV_FILE_PATH = `/${CLOUD_CSV_FILE_NAME}`;
+const LEGACY_JSON_FILE_PATH = `/${CLOUD_LEGACY_JSON_FILE_NAME}`;
 
 const TOKEN_KEY = "mood-tracker.dropbox.token";
 const CODE_VERIFIER_KEY = "mood-tracker.dropbox.verifier";
+
+// Returns the file's text, or null when the file does not exist.
+const downloadText = async (dbx: Dropbox, path: string): Promise<string | null> => {
+  try {
+    const response = await dbx.filesDownload({ path });
+    return await (response.result as unknown as { fileBlob: Blob }).fileBlob.text();
+  } catch (error: unknown) {
+    const err = error as { error?: { error?: { ".tag"?: string; path?: { ".tag"?: string } } } };
+    if (err?.error?.error?.[".tag"] === "path" && err?.error?.error?.path?.[".tag"] === "not_found") {
+      return null;
+    }
+    throw error;
+  }
+};
 
 export function createDropboxProvider(): TStorageProvider {
   const dbxAuth = new DropboxAuth({ clientId: CLIENT_ID });
@@ -49,26 +65,18 @@ export function createDropboxProvider(): TStorageProvider {
 
     load: async () => {
       if (!dbx) throw new Error("Not connected to Dropbox");
-      try {
-        const response = await dbx.filesDownload({ path: DATA_FILE_PATH });
-        const blob = (response.result as unknown as { fileBlob: Blob }).fileBlob;
-        const text = await blob.text();
-        lastSyncTime = new Date();
-        return JSON.parse(text) as TEntriesMap;
-      } catch (error: unknown) {
-        const err = error as { error?: { error?: { ".tag"?: string; path?: { ".tag"?: string } } } };
-        if (err?.error?.error?.[".tag"] === "path" && err?.error?.error?.path?.[".tag"] === "not_found") {
-          return {};
-        }
-        throw error;
-      }
+      // CSV first; fall back to the JSON file older versions wrote.
+      const text = (await downloadText(dbx, CSV_FILE_PATH)) ?? (await downloadText(dbx, LEGACY_JSON_FILE_PATH));
+      if (text === null) return { entries: {}, format: "csv" as const, skipped: 0 };
+      lastSyncTime = new Date();
+      return decodeEntries(text);
     },
 
     save: async (entries: TEntriesMap) => {
       if (!dbx) throw new Error("Not connected to Dropbox");
       await dbx.filesUpload({
-        path: DATA_FILE_PATH,
-        contents: JSON.stringify(entries, null, 2),
+        path: CSV_FILE_PATH,
+        contents: entriesToCsv(entries),
         mode: { ".tag": "overwrite" },
       });
       lastSyncTime = new Date();
