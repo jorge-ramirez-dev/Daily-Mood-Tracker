@@ -5,13 +5,12 @@ import { useCloudSync } from "../hooks/useCloudSync";
 import { useConfirmModal } from "../hooks/useConfirmModal";
 import { ConfirmModal } from "./ConfirmModal";
 import type { TEntriesMap } from "../utils/types";
+import { conflictMessage, conflictTitle, resolveEntryConflicts } from "../utils/conflictResolution";
 import type { TSyncStatus } from "../lib/storage/types";
 import { preloadGoogleScripts } from "../lib/storage/googleDrive";
 import {
-  applyEntryConflictResolution,
   describeRemoteDifferences,
   describeSkippedRows,
-  formatEntryForConflict,
   mergeEntries,
   type TEntryConflict,
 } from "../utils/appHelpers";
@@ -25,7 +24,7 @@ type TProps = {
 export function CloudSyncSettings({ entries, setEntries, onClose }: TProps) {
   const { provider, status, lastSyncTime, error, connect, disconnect, backup, restore, markSynced, isConnected } =
     useCloudSync();
-  const { modal, showConfirm, handleConfirm, handleCancel } = useConfirmModal();
+  const { modal, showConfirm, showChoice, handleConfirm, handleCancel, handleDismiss } = useConfirmModal();
 
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -58,23 +57,14 @@ export function CloudSyncSettings({ entries, setEntries, onClose }: TProps) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isConfirmOpen, onClose]);
 
-  // Asks about each day that differs between the two sides; local wins unless
-  // the user picks the incoming version.
-  const resolveConflicts = async (merged: TEntriesMap, conflicts: TEntryConflict[]): Promise<TEntriesMap> => {
-    let resolved = merged;
-    for (const conflict of conflicts) {
-      const shouldOverwrite = await showConfirm(
-        "Entry Conflict",
-        `Conflict on ${conflict.dateKey}:\n\nCurrent:\n${formatEntryForConflict(conflict.current)}\n\nIncoming:\n${formatEntryForConflict(conflict.incoming)}`,
-        "Use Incoming",
-        "Keep Current"
-      );
-      if (shouldOverwrite) {
-        resolved = applyEntryConflictResolution(resolved, conflict.dateKey, conflict.incoming);
-      }
-    }
-    return resolved;
-  };
+  // Asks about each day that differs between the two sides. Every day needs
+  // an explicit answer; closing the question returns null and the caller must
+  // then change nothing.
+  const resolveConflicts = (merged: TEntriesMap, conflicts: TEntryConflict[]): Promise<TEntriesMap | null> =>
+    resolveEntryConflicts(merged, conflicts, async (question) => {
+      const choice = await showChoice(conflictTitle(question), conflictMessage(question), "Use Incoming", "Keep Current");
+      return choice === "confirm" ? "incoming" : choice === "cancel" ? "current" : "abort";
+    });
 
   const handleRestore = async () => {
     const remote = await restore();
@@ -90,7 +80,12 @@ export function CloudSyncSettings({ entries, setEntries, onClose }: TProps) {
     if (!confirmRestore) return;
 
     const { mergedEntries, conflicts, stats } = mergeEntries(entries, remoteEntries);
-    setEntries(await resolveConflicts(mergedEntries, conflicts));
+    const resolved = await resolveConflicts(mergedEntries, conflicts);
+    if (!resolved) {
+      await showConfirm("Restore cancelled", "Nothing was changed on this device.", "OK");
+      return;
+    }
+    setEntries(resolved);
     markSynced();
     await showConfirm(
       "Restore Complete",
@@ -132,6 +127,10 @@ export function CloudSyncSettings({ entries, setEntries, onClose }: TProps) {
 
     if (shouldMerge) {
       const resolved = await resolveConflicts(mergedEntries, conflicts);
+      if (!resolved) {
+        await showConfirm("Backup cancelled", "Nothing was changed on this device or in Google Drive.", "OK");
+        return;
+      }
       setEntries(resolved);
       await backup(resolved);
       return;
@@ -240,6 +239,8 @@ export function CloudSyncSettings({ entries, setEntries, onClose }: TProps) {
           cancelLabel={modal.cancelLabel}
           onConfirm={handleConfirm}
           onCancel={handleCancel}
+          requireChoice={modal.requireChoice}
+          onDismiss={handleDismiss}
         />
       </div>
     </div>,
