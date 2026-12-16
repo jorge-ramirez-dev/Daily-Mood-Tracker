@@ -251,6 +251,23 @@
   opacity: 0.85;
 }
 
+.selector__moon-icon--full {
+  opacity: 1;
+}
+
+/* Full moon: white. The ring in the text colour keeps it visible on the
+   light theme's pale background. */
+.selector__moon-full {
+  fill: #ffffff;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+:root[data-theme="dark"] .selector__moon-full {
+  stroke: none;
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55));
+}
+
 .selector__title {
   margin: 0.6rem 0 0;
   font-size: clamp(2.1rem, 6vw, 3.1rem);
