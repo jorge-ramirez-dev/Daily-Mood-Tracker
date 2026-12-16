@@ -3,7 +3,9 @@ import { describeHttpError, readSSE } from "./sse";
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
-const MAX_TOKENS = 2048;
+// Current Claude models think before answering, and thinking counts towards
+// this limit, so it must leave room for both. It is a ceiling, not a target.
+const MAX_TOKENS = 16000;
 
 type TAnthropicEvent = {
   type?: string;

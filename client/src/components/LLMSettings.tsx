@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import type { TLLMConfig, TLLMProviderName } from "../lib/llm/types";
-import { LLM_CATALOG } from "../constants/llmModels";
+import { LLM_CATALOG, type TModelOption } from "../constants/llmModels";
+import { listModels, loadCachedModels, modelCacheKey, saveCachedModels } from "../lib/llm/models";
 
 type TProps = {
   config: TLLMConfig;
@@ -8,10 +10,49 @@ type TProps = {
 
 const WARN_DEFAULT = 20;
 
+const getStorage = (): Storage | null => (typeof window === "undefined" ? null : window.localStorage);
+
+type TModelLoad = { status: "idle" | "loading" | "error"; message?: string };
+
 export const LLMSettings = ({ config, onUpdateConfig }: TProps) => {
   const catalog = LLM_CATALOG[config.provider];
-  const isModelInCatalog = catalog.models.some((option) => option.id === config.model);
   const supportsCustomEndpoint = config.provider === "openai";
+
+  // The built-in list is only a starting point; once fetched, the provider's
+  // own list for this key replaces it (remembered per provider and endpoint).
+  const cacheKey = modelCacheKey(config.provider, supportsCustomEndpoint ? config.baseUrl : undefined);
+  const [liveModels, setLiveModels] = useState<TModelOption[] | null>(() => loadCachedModels(getStorage(), cacheKey));
+  const [modelLoad, setModelLoad] = useState<TModelLoad>({ status: "idle" });
+  useEffect(() => {
+    setLiveModels(loadCachedModels(getStorage(), cacheKey));
+    setModelLoad({ status: "idle" });
+  }, [cacheKey]);
+
+  const modelOptions = liveModels ?? catalog.models;
+  const isModelInCatalog = modelOptions.some((option) => option.id === config.model);
+
+  const handleRefreshModels = async () => {
+    setModelLoad({ status: "loading" });
+    try {
+      const models = await listModels({
+        provider: config.provider,
+        apiKey: config.apiKey,
+        baseUrl: supportsCustomEndpoint ? config.baseUrl : undefined,
+      });
+      if (models.length === 0) {
+        setModelLoad({ status: "error", message: "The provider returned no chat models for this key." });
+        return;
+      }
+      saveCachedModels(getStorage(), cacheKey, models);
+      setLiveModels(models);
+      setModelLoad({ status: "idle" });
+    } catch (error) {
+      setModelLoad({
+        status: "error",
+        message: `Could not load the list: ${error instanceof Error ? error.message : "unknown error"}`,
+      });
+    }
+  };
 
   // When an OpenAI-compatible endpoint override is set, the real destination is
   // that host — reflect it in the key prompt and consent notice, not "OpenAI".
@@ -69,7 +110,7 @@ export const LLMSettings = ({ config, onUpdateConfig }: TProps) => {
           value={isModelInCatalog ? config.model : ""}
           onChange={(event) => onUpdateConfig({ model: event.target.value })}
         >
-          {catalog.models.map((option) => (
+          {modelOptions.map((option) => (
             <option key={option.id} value={option.id}>
               {option.label}
             </option>
@@ -84,6 +125,26 @@ export const LLMSettings = ({ config, onUpdateConfig }: TProps) => {
           onChange={(event) => onUpdateConfig({ model: event.target.value })}
         />
       </label>
+
+      <div className="llm-settings__models">
+        <button
+          type="button"
+          className="llm-settings__clear"
+          onClick={() => void handleRefreshModels()}
+          disabled={!config.apiKey || modelLoad.status === "loading"}
+        >
+          {modelLoad.status === "loading" ? "Loading models…" : "Refresh model list"}
+        </button>
+        <span className="llm-settings__hint" role="status">
+          {modelLoad.status === "error"
+            ? modelLoad.message
+            : liveModels
+              ? `Showing the ${liveModels.length} models ${destinationName} offers for your key.`
+              : config.apiKey
+                ? `Showing a built-in list. Refresh to load what ${destinationName} offers for your key (sends only the key).`
+                : "Showing a built-in list. Add your API key to load the current list from the provider."}
+        </span>
+      </div>
 
       {supportsCustomEndpoint && (
         <label className="llm-settings__field">
