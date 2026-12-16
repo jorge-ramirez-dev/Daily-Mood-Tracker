@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { aggregateYearData } from "../data";
 import { getAvailableYears, getTotalDaysTracked } from "../appHelpers";
 import { parseDateKeyStrict } from "../dateHelpers";
+import { buildMoodContext, buildWeekGrid } from "../moodContext";
 import type { TLegacyEntriesMap } from "../types";
 
 const ENTRIES: TLegacyEntriesMap = {
@@ -50,4 +51,11 @@ test("parseDateKeyStrict builds local dates and rejects junk", () => {
   assert.equal(parseDateKeyStrict("2025-02-30"), null);
   assert.equal(parseDateKeyStrict("not-a-date"), null);
   assert.equal(parseDateKeyStrict(""), null);
+});
+
+test("weekday stats and the week grid use the local calendar day west of UTC", () => {
+  // 2024-01-01 is a Monday. Parsed as UTC it would be Sunday Dec 31 here.
+  const entries: TLegacyEntriesMap = { "2024-01-01": "Great" };
+  assert.match(buildMoodContext(entries, { includeNotes: false }), /Average by weekday \(days logged\): Mon 2\.00 \(1d\)\./);
+  assert.deepEqual(buildWeekGrid(entries).slice(2), ["2024-01-01  A   .   .   .   .   .   ."]);
 });

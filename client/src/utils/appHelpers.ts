@@ -33,19 +33,23 @@ export const getTotalDaysTracked = (entries: TLegacyEntriesMap, year: number): n
 
 const BOM = "\uFEFF";
 
-// Downloads every entry as a CSV backup file. The byte-order mark makes Excel
-// read the file as UTF-8, so accented characters in notes survive a
-// double-click open; the importer strips it again.
-export const downloadBackup = (entries: TEntriesMap): void => {
-  const blob = new Blob([BOM + entriesToCsv(entries)], { type: "text/csv;charset=utf-8" });
+export const downloadTextFile = (content: string, fileName: string, mimeType = "text/plain;charset=utf-8"): void => {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `mood-tracker-backup-${getTodayKey()}.csv`;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+};
+
+// Downloads every entry as a CSV backup file. The byte-order mark makes Excel
+// read the file as UTF-8, so accented characters in notes survive a
+// double-click open; the importer strips it again.
+export const downloadBackup = (entries: TEntriesMap): void => {
+  downloadTextFile(BOM + entriesToCsv(entries), `mood-tracker-backup-${getTodayKey()}.csv`, "text/csv;charset=utf-8");
 };
 
 export type TEntryConflict = {
