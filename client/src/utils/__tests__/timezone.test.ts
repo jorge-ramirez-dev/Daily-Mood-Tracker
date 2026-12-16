@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { aggregateYearData } from "../data";
 import { getAvailableYears, getTotalDaysTracked } from "../appHelpers";
 import { parseDateKeyStrict } from "../dateHelpers";
-import type { TEntriesMap } from "../types";
+import type { TLegacyEntriesMap } from "../types";
 
-const ENTRIES: TEntriesMap = {
+const ENTRIES: TLegacyEntriesMap = {
   "2025-01-01": "Great",
   "2025-03-01": "Good",
   "2025-12-31": "Okay",

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildMoodContext } from "../moodContext";
-import type { TEntriesMap } from "../types";
+import type { TLegacyEntriesMap } from "../types";
 
-const SAMPLE_ENTRIES: TEntriesMap = {
+const SAMPLE_ENTRIES: TLegacyEntriesMap = {
   "2024-01-01": "Great",
   "2024-01-02": { first: "Good", second: "Bad" },
   "2024-02-10": { first: "Awful", note: "Rough day at work" },

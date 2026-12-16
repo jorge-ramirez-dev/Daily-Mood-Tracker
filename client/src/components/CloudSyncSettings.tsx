@@ -8,6 +8,7 @@ import { preloadGoogleScripts } from "../lib/storage/googleDrive";
 import {
   applyEntryConflictResolution,
   describeRemoteDifferences,
+  describeSkippedRows,
   formatEntryForConflict,
   mergeEntries,
   type TEntryConflict,
@@ -46,8 +47,9 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
   };
 
   const handleRestore = async () => {
-    const remoteEntries = await restore();
-    if (!remoteEntries) return;
+    const remote = await restore();
+    if (!remote) return;
+    const remoteEntries = remote.entries;
 
     const confirmRestore = await showConfirm(
       "Restore from Drive",
@@ -62,7 +64,15 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
     markSynced();
     await showConfirm(
       "Restore Complete",
-      `${stats.added} new, ${stats.unchanged} unchanged, ${stats.conflicts} reviewed.`,
+      [
+        `${stats.added} new, ${stats.unchanged} unchanged, ${stats.conflicts} reviewed.`,
+        remote.format === "json"
+          ? "This came from the older JSON file in Drive. Your next backup writes the new CSV file; the JSON file is left untouched."
+          : "",
+        describeSkippedRows(remote.skipped),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
       "OK"
     );
   };
@@ -71,8 +81,9 @@ export function CloudSyncSettings({ entries, setEntries }: TProps) {
   // every day that only exists in Drive (e.g. logged on another device), so
   // read the remote copy first and make the user choose when the two differ.
   const handleBackup = async () => {
-    const remoteEntries = await restore();
-    if (!remoteEntries) return; // Could not read Drive: do not overwrite what we could not inspect.
+    const remote = await restore();
+    if (!remote) return; // Could not read Drive: do not overwrite what we could not inspect.
+    const remoteEntries = remote.entries;
 
     const { mergedEntries, conflicts, stats } = mergeEntries(entries, remoteEntries);
     if (stats.added === 0 && conflicts.length === 0) {

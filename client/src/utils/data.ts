@@ -15,31 +15,38 @@ const buildEmptyYear = (): TAggregatedRow[] =>
     ...baseMoodCounts,
   }));
 
-export const normalizeEntry = (value: TStoredEntry): TNormalizedEntry => {
-  if (!value) return null;
-  const isString = typeof value === "string";
-  const isObject = typeof value === "object";
+const MOOD_KEYS = new Set<string>(MOODS.map((mood) => mood.key));
 
-  if (isString) {
-    return { first: value as TMoodKey, second: null, note: null };
+export const isMoodKey = (value: unknown): value is TMoodKey => typeof value === "string" && MOOD_KEYS.has(value);
+
+const toMood = (value: unknown): TMoodKey | null => (isMoodKey(value) ? value : null);
+
+// Reads an entry in any shape the app has ever stored (see TStoredEntry) and
+// returns the single canonical shape. Unknown mood names become null rather
+// than being trusted, since this also runs on imported and cloud data.
+export const normalizeEntry = (value: TStoredEntry | undefined): TNormalizedEntry => {
+  if (!value) return null;
+
+  if (typeof value === "string") {
+    const mood = toMood(value);
+    return mood ? { first: mood, second: null, note: null } : null;
   }
-  if (isObject) {
-    const first = (value.first ?? value.primary ?? value.mood ?? null) as TMoodKey | null;
-    const second = (value.second ?? value.secondary ?? null) as TMoodKey | null;
-    const note = value.note ?? null;
+  if (typeof value === "object") {
+    const first = toMood(value.first) ?? toMood(value.primary) ?? toMood(value.mood);
+    const second = toMood(value.second) ?? toMood(value.secondary);
+    const note = typeof value.note === "string" && value.note !== "" ? value.note : null;
     if (!first && second) {
       return { first: second, second: null, note };
     }
-    return {
-      first: first ?? null,
-      second: second ?? null,
-      note,
-    };
+    return { first, second, note };
   }
   return null;
 };
 
-export const areEntriesEqual = (a: TStoredEntry, b: TStoredEntry): boolean => {
+// A day with neither a mood nor a note carries no information and is not stored.
+export const isEmptyEntry = (entry: TNormalizedEntry): boolean => !entry || (!entry.first && !entry.note);
+
+export const areEntriesEqual = (a: TStoredEntry | undefined, b: TStoredEntry | undefined): boolean => {
   const normalizedA = normalizeEntry(a);
   const normalizedB = normalizeEntry(b);
   if (!normalizedA && !normalizedB) return true;
@@ -51,6 +58,8 @@ export const areEntriesEqual = (a: TStoredEntry, b: TStoredEntry): boolean => {
   );
 };
 
+// LEGACY: produces the compact polymorphic shape of the old JSON format. Only
+// entriesToLegacyJson should need this; in-memory entries stay as TEntry.
 export const serializeEntry = ({ first, second, note }: { first: TMoodKey | null; second: TMoodKey | null; note: string | null }): TStoredEntry => {
   if (!first && !note) return null;
 

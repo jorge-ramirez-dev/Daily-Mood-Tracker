@@ -1,5 +1,5 @@
 import { Menu, MenuButton, MenuItems, MenuItem } from "@headlessui/react";
-import { List, FloppyDisk, ClockClockwise, Fire, Cloud, Sparkle } from "@phosphor-icons/react";
+import { List, FloppyDisk, ClockClockwise, Fire, Cloud, Sparkle, ArrowsClockwise } from "@phosphor-icons/react";
 
 type TProps = {
   onBackup: () => void;
@@ -7,10 +7,20 @@ type TProps = {
   onClear: () => void;
   onToggleSync: () => void;
   onToggleAskAI?: () => void;
+  // Present only while this device still stores its data in the old JSON format.
+  onConvertFormat?: () => void;
   entryCount: number;
 };
 
-export const SettingsMenu = ({ onBackup, onRestore, onClear, onToggleSync, onToggleAskAI, entryCount }: TProps) => {
+export const SettingsMenu = ({
+  onBackup,
+  onRestore,
+  onClear,
+  onToggleSync,
+  onToggleAskAI,
+  onConvertFormat,
+  entryCount,
+}: TProps) => {
   const handleClear = () => {
     const confirmed = window.confirm(
       `Are you sure? This will delete ${entryCount} ${entryCount === 1 ? "entry" : "entries"}.`
@@ -83,6 +93,21 @@ export const SettingsMenu = ({ onBackup, onRestore, onClear, onToggleSync, onTog
             </button>
           )}
         </MenuItem>
+
+        {onConvertFormat && (
+          <MenuItem>
+            {({ focus }) => (
+              <button
+                type="button"
+                className={`settings-menu__item ${focus ? "settings-menu__item--active" : ""}`}
+                onClick={onConvertFormat}
+              >
+                <ArrowsClockwise weight="bold" />
+                <span>Convert to CSV</span>
+              </button>
+            )}
+          </MenuItem>
+        )}
 
         <div className="settings-menu__separator" />
 

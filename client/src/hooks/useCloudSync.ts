@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import type { TStorageProvider, TCloudSyncState } from "../lib/storage/types";
 import type { TEntriesMap } from "../utils/types";
+import type { TDecodedEntries } from "../utils/entriesCodec";
 import { createGoogleDriveProvider } from "../lib/storage/googleDrive";
 import { createDropboxProvider } from "../lib/storage/dropbox";
 
@@ -90,14 +91,14 @@ export function useCloudSync() {
   );
 
   // Reads the remote copy. Returns null on failure (the error is in state).
-  const restore = useCallback(async (): Promise<TEntriesMap | null> => {
+  const restore = useCallback(async (): Promise<TDecodedEntries | null> => {
     if (!state.provider) return null;
 
     setState((prev) => ({ ...prev, status: "syncing", error: null }));
     try {
-      const remoteEntries = await state.provider.load();
+      const remote = await state.provider.load();
       setState((prev) => ({ ...prev, status: "idle" }));
-      return remoteEntries;
+      return remote;
     } catch (error) {
       failWith(error, "Restore failed");
       return null;

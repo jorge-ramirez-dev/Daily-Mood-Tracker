@@ -147,3 +147,17 @@ test("aggregateYearData ignores note field", () => {
   assert.equal(january.Bad, 0.5);
   // Note should not affect aggregation
 });
+
+test("normalizeEntry rejects unknown mood names instead of trusting them", () => {
+  assert.equal(normalizeEntry("Ecstatic" as unknown as TStoredEntry), null);
+  assert.deepEqual(normalizeEntry({ first: "Ecstatic", second: "Good" } as unknown as TStoredEntry), {
+    first: "Good",
+    second: null,
+    note: null,
+  });
+  assert.deepEqual(normalizeEntry({ first: "Good", note: 42 } as unknown as TStoredEntry), {
+    first: "Good",
+    second: null,
+    note: null,
+  });
+});
