@@ -84,7 +84,7 @@ export const MonthlyMoodChart = ({ data }: TProps) => {
               dataKey={mood.key}
               stackId="mood"
               fill={mood.color}
-              // A hairline in the panel colour separates touching segments.
+              // Hairline between segments; in dark mode it also outlines the black one.
               stroke="var(--chart-gap)"
               strokeWidth={1}
               isAnimationActive={false}

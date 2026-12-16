@@ -104,6 +104,7 @@ export const DailyMoodGrid = ({
     if (day.isDisabled) cellClass += " year-grid__cell--disabled";
     else if (isNoteOnly) cellClass += " year-grid__cell--note-only";
     else if (!day.firstMoodKey) cellClass += " year-grid__cell--empty";
+    else cellClass += " year-grid__cell--filled";
     const activeKey = selectedDateKey ?? todayKey;
     const isSelected = Boolean(activeKey && day.dateKey && activeKey === day.dateKey);
     if (day.isToday) cellClass += " year-grid__cell--today";
