@@ -1031,19 +1031,71 @@
 }
 
 /* ── Cloud Sync Settings ── */
+/* Below the confirm modal (z-index 200), which opens on top of this one. */
+.cloud-sync-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 150;
+  padding: 1rem;
+  animation: fade-in 0.15s ease;
+}
+
 .cloud-sync {
   background: var(--surface);
+  color: var(--text-primary);
   border: 1px solid var(--surface-border);
   border-radius: 1.25rem;
   padding: 1.5rem;
-  box-shadow: 0 15px 45px var(--surface-shadow);
+  width: 100%;
+  max-width: 30rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  box-shadow: 0 25px 50px rgba(15, 23, 42, 0.25);
+  animation: slide-up 0.2s ease;
+}
+
+.cloud-sync__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
 }
 
 .cloud-sync__title {
-  margin: 0 0 1rem;
-  font-size: 1rem;
+  margin: 0;
+  font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.cloud-sync__close {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.cloud-sync__close:hover {
+  background: var(--surface-subtle);
+}
+
+.cloud-sync__close svg {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .cloud-sync__description {
