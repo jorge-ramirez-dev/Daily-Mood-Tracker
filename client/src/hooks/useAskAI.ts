@@ -73,7 +73,10 @@ export const useAskAI = (entries: TEntriesMap) => {
       abortRef.current = controller;
       const runawayTimer = setTimeout(() => controller.abort(), RUNAWAY_TIMEOUT_MS);
 
-      const system = buildMoodContext(entries, { includeNotes: config.includeNotes });
+      const system = buildMoodContext(entries, {
+        includeNotes: config.includeNotes,
+        includeDaily: config.includeDaily,
+      });
       const windowed = windowChatHistory(history, config.maxHistoryTurns);
 
       let assistantText = "";

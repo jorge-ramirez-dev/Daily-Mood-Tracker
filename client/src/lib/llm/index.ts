@@ -23,6 +23,7 @@ export const defaultLLMConfig = (): TLLMConfig => ({
   model: LLM_CATALOG.anthropic.defaultModel,
   apiKey: "",
   includeNotes: false,
+  includeDaily: false,
   consented: false,
   maxHistoryTurns: DEFAULT_MAX_HISTORY_TURNS,
   warnAfterMessages: null,
