@@ -66,10 +66,13 @@ export const OverviewPanel = ({
             />
           </div>
           <div className="overview__panel">
-            <MonthlyMoodAccumulation data={data} year={year} />
+            <MonthlyMoodAccumulation data={data} />
           </div>
           <div className="overview__panel">
-            <h3 className="section-title">Distribution by month</h3>
+            <div className="chart-panel__header">
+              <h3 className="section-title">Distribution by month</h3>
+              <MoodLegend />
+            </div>
             <MonthlyMoodChart data={data} />
           </div>
         </>
