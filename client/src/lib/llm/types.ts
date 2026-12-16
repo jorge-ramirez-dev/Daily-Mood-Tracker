@@ -10,6 +10,8 @@ export type TLLMConfig = {
   // Mistral). Empty/undefined = the provider's own default endpoint.
   baseUrl?: string;
   includeNotes: boolean;
+  // Send the day-by-day mood grid as well as the aggregates. Off by default.
+  includeDaily: boolean;
   consented: boolean;
   // Bounds how many prior turns are sent per request (caps token growth in long chats).
   maxHistoryTurns: number;
