@@ -11,6 +11,7 @@ import {
   describeImportSource,
   formatEntryForConflict,
   downloadBackup,
+  downloadTextFile,
   formatTodayLabel,
   getAvailableYears,
   getTodayKey,
@@ -28,6 +29,7 @@ import {
   saveStore,
 } from "./utils/entriesStore";
 import { parseDateKey } from "./utils/dateHelpers";
+import { buildMoodContext } from "./utils/moodContext";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { CloudSyncSettings } from "./components/CloudSyncSettings";
@@ -308,6 +310,53 @@ const App = () => {
     input.click();
   };
 
+  // Puts a compact, AI-readable digest of the mood history on the clipboard, to
+  // paste into any assistant. Needs no API key and sends nothing anywhere.
+  const handleCopyForAI = async () => {
+    const noteCount = Object.values(entries).filter((entry) => entry.note).length;
+    const dayCount = Object.values(entries).filter((entry) => entry.first).length;
+    if (dayCount === 0) {
+      await showConfirm("Nothing to copy yet", "Log a few days first.", "OK");
+      return;
+    }
+
+    const proceed = await showConfirm(
+      "Copy for AI",
+      `Copies a summary of your ${dayCount} logged days to the clipboard: averages per month and weekday, plus a compact day-by-day grid. Paste it into any AI assistant and ask away.\n\nNothing is sent anywhere by this app.`,
+      "Copy",
+      "Cancel"
+    );
+    if (!proceed) return;
+
+    const includeNotes =
+      noteCount > 0 &&
+      (await showConfirm(
+        "Include your notes?",
+        `You have ${noteCount} written ${noteCount === 1 ? "note" : "notes"}. They are personal; include them only if you are comfortable sharing them with the assistant you paste into.`,
+        "Include notes",
+        "Moods only"
+      ));
+
+    const digest = buildMoodContext(entries, { includeNotes, includeDaily: true });
+    try {
+      await navigator.clipboard.writeText(digest);
+      await showConfirm(
+        "Copied",
+        `${formatKilobytes(digest.length)} copied${includeNotes ? ", notes included" : ", without notes"}.`,
+        "OK"
+      );
+    } catch {
+      // Clipboard access can be refused (permissions, an unfocused tab, some
+      // mobile browsers). Hand over the same text as a file instead.
+      downloadTextFile(digest, `mood-summary-for-ai-${todayKey}.txt`);
+      await showConfirm(
+        "Saved as a file instead",
+        "Your browser blocked clipboard access, so the summary was downloaded as a text file. Attach or paste it into your assistant.",
+        "OK"
+      );
+    }
+  };
+
   const handleClear = () => {
     clearLegacyCopies(getStorage());
     setEntries({});
@@ -332,6 +381,7 @@ const App = () => {
         onClear={handleClear}
         onToggleSync={() => setShowSync((prev) => !prev)}
         onToggleAskAI={ASK_AI_ENABLED ? () => setShowAskAI((prev) => !prev) : undefined}
+        onCopyForAI={() => void handleCopyForAI()}
         onConvertFormat={storeFormat === "json" ? () => void promptConvertToCsv() : undefined}
         entryCount={Object.keys(entries).length}
       />

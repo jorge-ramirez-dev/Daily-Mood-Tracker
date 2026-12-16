@@ -1,5 +1,5 @@
 import { Menu, MenuButton, MenuItems, MenuItem } from "@headlessui/react";
-import { List, FloppyDisk, ClockClockwise, Fire, Cloud, Sparkle, ArrowsClockwise } from "@phosphor-icons/react";
+import { List, FloppyDisk, ClockClockwise, Fire, Cloud, Sparkle, ArrowsClockwise, ClipboardText } from "@phosphor-icons/react";
 
 type TProps = {
   onBackup: () => void;
@@ -7,6 +7,7 @@ type TProps = {
   onClear: () => void;
   onToggleSync: () => void;
   onToggleAskAI?: () => void;
+  onCopyForAI: () => void;
   // Present only while this device still stores its data in the old JSON format.
   onConvertFormat?: () => void;
   entryCount: number;
@@ -18,6 +19,7 @@ export const SettingsMenu = ({
   onClear,
   onToggleSync,
   onToggleAskAI,
+  onCopyForAI,
   onConvertFormat,
   entryCount,
 }: TProps) => {
@@ -65,6 +67,19 @@ export const SettingsMenu = ({
             )}
           </MenuItem>
         )}
+
+        <MenuItem>
+          {({ focus }) => (
+            <button
+              type="button"
+              className={`settings-menu__item ${focus ? "settings-menu__item--active" : ""}`}
+              onClick={onCopyForAI}
+            >
+              <ClipboardText weight="bold" />
+              <span>Copy for AI</span>
+            </button>
+          )}
+        </MenuItem>
 
         <div className="settings-menu__separator" />
 

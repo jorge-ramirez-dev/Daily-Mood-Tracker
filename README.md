@@ -56,6 +56,7 @@ All data operations are accessible through the settings menu (hamburger icon in 
   3. Merges incoming entries with existing data: days you don't have are added, identical days are skipped
   4. For each day that differs (mood or note), prompts with both versions to choose "Use Incoming" or "Keep Current"
   5. Reports how many days were added, unchanged, and reviewed
+- **Copy for AI** — Copies an AI-readable digest of your history to the clipboard (averages per month and weekday plus the day-by-day grid; notes only if you say so), ready to paste into any assistant. No API key needed, and the app itself sends nothing.
 - **Clear** — Delete all entries after a confirmation prompt showing exactly how many entries will be removed.
 
 ### Data format
@@ -102,7 +103,7 @@ Ask questions about your mood data in natural language, powered by an LLM **you*
 - **Bring your own key** — Choose Claude (Anthropic), OpenAI, or Gemini and paste your own API key. The key and settings live only in your browser's localStorage; they are never sent anywhere but the provider you pick.
 - **Custom OpenAI-compatible endpoint** — With the OpenAI provider selected, set an optional base URL to point at any OpenAI-compatible API (Groq, OpenRouter, Mistral…) for a free or cheaper key. Leave it blank to use OpenAI itself.
 - **Model choice** — Pick a model per provider, defaulting to a low-cost one (Claude Haiku, GPT-4o mini, Gemini Flash) so casual use stays cheap; switch up for deeper analysis.
-- **Aggregates by default, notes opt-in** — By default only a compact statistical summary of your moods (counts, trends, best/toughest month) is sent — never raw entries. Your written daily notes are shared only if you explicitly turn that on.
+- **Aggregates by default, details opt-in** — By default only a statistical summary is sent: mood counts, the average per month and per weekday, and the best/toughest month. No individual day leaves your device. Two separate switches add more: *day-by-day moods* (a compact one-row-per-week grid, for questions about streaks or specific dates) and your written *daily notes*. Both are off until you turn them on.
 - **Consent gate** — A required, destination-specific consent checkbox (with a link to the provider's privacy/retention policy) must be accepted before any question can be sent.
 - **Prompt suggestions** — Pre-filled starter prompts ("What patterns do you see this year?", "Which days am I happiest?") to get going quickly, plus free-form multi-turn chat.
 - **Cost transparency** — A live session token readout, a configurable history window, and an optional "warn me after N messages" soft threshold. Because it's your key, the design favors visibility over hard caps — the only hard stop is a safety abort for a runaway response.
@@ -174,6 +175,7 @@ No API keys go in `.env` — each user enters their own provider key in the app'
 | `npm run dev`    | Start the development server |
 | `npm run build`  | Build for production         |
 | `npm run lint`   | Run ESLint                   |
+| `npm run typecheck` | Type-check with `tsc`     |
 | `npm run test`   | Run unit tests               |
 
 ## Deployment
