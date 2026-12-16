@@ -8,6 +8,9 @@ import type { TChatMessage } from "../lib/llm/types";
 export type TChat = {
   id: string;
   title: string;
+  // true once the title was written by the AI; until then it is the first
+  // question, shortened.
+  titled?: boolean;
   createdAt: number;
   updatedAt: number;
   messages: TChatMessage[];
@@ -53,7 +56,7 @@ const toChat = (value: unknown): TChat | null => {
   const updatedAt = typeof chat.updatedAt === "number" && Number.isFinite(chat.updatedAt) ? chat.updatedAt : 0;
   const createdAt = typeof chat.createdAt === "number" && Number.isFinite(chat.createdAt) ? chat.createdAt : updatedAt;
   const title = typeof chat.title === "string" && chat.title ? chat.title : titleFor(messages);
-  return { id: chat.id, title, createdAt, updatedAt, messages };
+  return { id: chat.id, title, ...(chat.titled === true ? { titled: true } : {}), createdAt, updatedAt, messages };
 };
 
 const newestFirst = (chats: TChat[]): TChat[] => [...chats].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -103,12 +106,23 @@ export const upsertChat = (storage: TStorage, id: string, messages: TChatMessage
   if (existing && sameMessages(existing.messages, messages)) return chats;
   const chat: TChat = {
     id,
-    title: titleFor(messages),
+    ...(existing?.titled ? { title: existing.title, titled: true } : { title: titleFor(messages) }),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     messages,
   };
   return saveChats(storage, [chat, ...chats.filter((other) => other.id !== id)]);
+};
+
+// Names a saved chat without moving it in the list. Does nothing if the chat
+// was deleted meanwhile.
+export const setChatTitle = (storage: TStorage, id: string, title: string): TChat[] => {
+  const chats = loadChats(storage);
+  if (!chats.some((chat) => chat.id === id)) return chats;
+  return saveChats(
+    storage,
+    chats.map((chat) => (chat.id === id ? { ...chat, title, titled: true } : chat))
+  );
 };
 
 export const removeChat = (storage: TStorage, id: string): TChat[] =>

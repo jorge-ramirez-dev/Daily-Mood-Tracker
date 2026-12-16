@@ -1,6 +1,7 @@
 import type { TChatMessage, TLLMProvider, TStreamHandlers } from "./types";
 import { describeHttpError, readSSE } from "./sse";
 import { fetchWithRetry } from "./retry";
+import { endFromOpenAI, streamErrorMessage } from "./endReason";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DONE_SENTINEL = "[DONE]";
@@ -13,12 +14,18 @@ const resolveEndpoint = (baseUrl?: string): string => {
 };
 
 type TOpenAIEvent = {
-  choices?: { delta?: { content?: string } }[];
+  choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
+  error?: unknown;
   usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
 };
 
-const handleEvent = (data: string, handlers: TStreamHandlers): void => {
-  if (data === DONE_SENTINEL) return;
+type TStreamState = { finishReason?: string; sawDone: boolean; error?: string };
+
+const handleEvent = (data: string, handlers: TStreamHandlers, state: TStreamState): void => {
+  if (data === DONE_SENTINEL) {
+    state.sawDone = true;
+    return;
+  }
 
   let event: TOpenAIEvent;
   try {
@@ -27,8 +34,16 @@ const handleEvent = (data: string, handlers: TStreamHandlers): void => {
     return;
   }
 
+  const error = streamErrorMessage(event);
+  if (error) {
+    state.error = error;
+    return;
+  }
+
   const delta = event.choices?.[0]?.delta?.content;
   if (delta) handlers.onDelta(delta);
+  const finishReason = event.choices?.[0]?.finish_reason;
+  if (finishReason) state.finishReason = finishReason;
 
   if (event.usage?.prompt_tokens != null && event.usage.completion_tokens != null) {
     handlers.onUsage({
@@ -71,8 +86,18 @@ export const openaiProvider: TLLMProvider = {
         return;
       }
 
-      await readSSE(response, (data) => handleEvent(data, handlers), signal);
-      handlers.onDone();
+      const state: TStreamState = { sawDone: false };
+      await readSSE(
+        response,
+        (data) => {
+          handlers.onActivity?.();
+          handleEvent(data, handlers, state);
+        },
+        signal
+      );
+      if (signal.aborted) return;
+      if (state.error) handlers.onError(state.error);
+      else handlers.onDone(endFromOpenAI(state.finishReason, state.sawDone));
     } catch (error) {
       if (signal.aborted) return;
       handlers.onError(error instanceof Error ? error.message : "Unknown error");

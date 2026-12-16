@@ -35,7 +35,7 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [ai.messages, ai.error, ai.retryNote, view, isOpen]);
+  }, [ai.messages, ai.error, ai.retryNote, ai.cutOff, view, isOpen]);
 
   // Land on Settings first when the panel opens unconfigured.
   useEffect(() => {
@@ -152,6 +152,11 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                         <Markdown source={message.content}>
                           {isPending && <span className="ask-ai__caret" aria-hidden="true" />}
                         </Markdown>
+                        {isPending && ai.retryNote && (
+                          <p className="ask-ai__retry-note ask-ai__retry-note--below" role="status">
+                            {ai.retryNote}
+                          </p>
+                        )}
                       </div>
                     );
                   }
@@ -163,6 +168,16 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                 })
               )}
               {ai.warning && <p className="ask-ai__warning">{ai.warning}</p>}
+              {ai.cutOff && ai.status !== "streaming" && (
+                <div className="ask-ai__cut-off" role="status">
+                  <p>{ai.cutOff.message}</p>
+                  {ai.cutOff.canContinue && (
+                    <button type="button" className="ask-ai__retry" onClick={() => void ai.continueAnswer()}>
+                      Continue
+                    </button>
+                  )}
+                </div>
+              )}
               {ai.error && (
                 <div className="ask-ai__error" role="alert">
                   <p>{ai.error}</p>
