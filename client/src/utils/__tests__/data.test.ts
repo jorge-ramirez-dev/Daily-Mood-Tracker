@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { aggregateYearData, areEntriesEqual, hasYearData, normalizeEntry, serializeEntry } from "../data";
-import { StoredEntry } from "../types";
+import type { TStoredEntry } from "../types";
 
 test("normalizeEntry handles strings and split objects", () => {
   assert.deepEqual(normalizeEntry("Good"), { first: "Good", second: null, note: null });
@@ -27,7 +27,7 @@ test("aggregateYearData counts whole and split days correctly", () => {
     "2024-01-02": { first: "Good", second: "Bad" },
     "2024-02-10": { first: "Awful" },
     "2023-03-01": "Okay", // ignored because of year mismatch
-  } as const satisfies Record<string, StoredEntry>;
+  } as const satisfies Record<string, TStoredEntry>;
 
   const aggregated = aggregateYearData(entries, 2024);
   const january = aggregated.find((row) => row.month === "Jan");
@@ -135,7 +135,7 @@ test("aggregateYearData ignores note field", () => {
     "2024-01-01": { first: "Great", note: "New year!" },
     "2024-01-02": "Good",
     "2024-01-03": { first: "Okay", second: "Bad", note: "Up and down" },
-  } as const satisfies Record<string, StoredEntry>;
+  } as const satisfies Record<string, TStoredEntry>;
 
   const aggregated = aggregateYearData(entries, 2024);
   const january = aggregated.find((row) => row.month === "Jan");
@@ -146,4 +146,18 @@ test("aggregateYearData ignores note field", () => {
   assert.equal(january.Okay, 0.5);
   assert.equal(january.Bad, 0.5);
   // Note should not affect aggregation
+});
+
+test("normalizeEntry rejects unknown mood names instead of trusting them", () => {
+  assert.equal(normalizeEntry("Ecstatic" as unknown as TStoredEntry), null);
+  assert.deepEqual(normalizeEntry({ first: "Ecstatic", second: "Good" } as unknown as TStoredEntry), {
+    first: "Good",
+    second: null,
+    note: null,
+  });
+  assert.deepEqual(normalizeEntry({ first: "Good", note: 42 } as unknown as TStoredEntry), {
+    first: "Good",
+    second: null,
+    note: null,
+  });
 });
