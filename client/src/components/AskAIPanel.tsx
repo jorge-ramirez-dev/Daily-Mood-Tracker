@@ -13,6 +13,10 @@ type TProps = {
   onClose: () => void;
 };
 
+// Dark-launch switch, same pattern as ASK_AI_ENABLED in App.tsx: the
+// passphrase field and chat Export/Import buttons only appear once set.
+const CHAT_EXPORT_ENABLED = import.meta.env.VITE_ENABLE_CHAT_EXPORT === "true";
+
 // Overlay bottom-sheet / docked panel rendered in a portal on top of the page.
 // Stays mounted while closed (returns null) so the chat thread and session usage
 // survive open/close; config persists via localStorage regardless.
@@ -82,7 +86,7 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
 
         {showSettings ? (
           <div className="ask-ai__body">
-            <LLMSettings config={ai.config} onUpdateConfig={ai.updateConfig} />
+            <LLMSettings config={ai.config} onUpdateConfig={ai.updateConfig} showExportSettings={CHAT_EXPORT_ENABLED} />
             {ai.isReady && (
               <button type="button" className="ask-ai__done" onClick={() => setShowSettings(false)}>
                 Done
@@ -104,6 +108,9 @@ export const AskAIPanel = ({ entries, isOpen, onClose }: TProps) => {
                 ai.newChat();
                 setView("chat");
               }}
+              exportEnabled={CHAT_EXPORT_ENABLED}
+              onExport={ai.exportChat}
+              onImportFile={ai.importChat}
             />
           </div>
         ) : (

@@ -47,7 +47,7 @@ const isMessage = (value: unknown): value is TChatMessage => {
   );
 };
 
-const toChat = (value: unknown): TChat | null => {
+export const toChat = (value: unknown): TChat | null => {
   const chat = value as Partial<TChat> | null;
   if (typeof chat !== "object" || chat === null) return null;
   if (typeof chat.id !== "string" || !chat.id || !Array.isArray(chat.messages)) return null;
