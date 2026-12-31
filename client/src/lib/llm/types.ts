@@ -19,6 +19,9 @@ export type TLLMConfig = {
   maxHistoryTurns: number;
   // Optional soft warn threshold; null = off. Warns, never blocks.
   warnAfterMessages: number | null;
+  // Locks/unlocks exported chat files (utils/chatEncryption.ts). Local only,
+  // never sent to any provider.
+  exportPassphrase: string;
 };
 
 // Populated from the provider's usage payload when the stream reports it.

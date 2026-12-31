@@ -8,6 +8,8 @@ import { canContinueAfter, CONTINUE_PROMPT, describeEnd, type TEnd } from "../li
 import { buildTitleMessages, cleanTitle, TITLE_SYSTEM_PROMPT } from "../lib/llm/title";
 import { buildMoodContext } from "../utils/moodContext";
 import { dropEmptyReply, historyForRetry, windowChatHistory } from "../utils/chatWindow";
+import { decryptChat, encryptChat } from "../utils/chatEncryption";
+import { downloadTextFile } from "../utils/appHelpers";
 import {
   loadActiveChatId,
   loadChats,
@@ -19,6 +21,14 @@ import {
   upsertChat,
   type TChat,
 } from "../utils/chatStore";
+
+// A readable file name from a chat title: lowercase, non-alphanumeric runs
+// collapsed to one hyphen, trimmed.
+const slugifyTitle = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "chat";
 
 export type TAskStatus = "idle" | "streaming" | "error";
 export type TSessionUsage = { inputTokens: number; outputTokens: number };
@@ -136,6 +146,42 @@ export const useAskAI = (entries: TEntriesMap) => {
     showChat(newChatId(), []);
     setChats(removeAllChats(getStorage()));
   }, [showChat]);
+
+  // Encrypts the chat with the passphrase from Ask AI settings and downloads
+  // it. The passphrase and plaintext never leave the browser.
+  const exportChat = useCallback(
+    async (id: string) => {
+      if (!config.exportPassphrase) {
+        window.alert("Set a chat export passphrase in Ask AI settings first.");
+        return;
+      }
+      const chat = chats.find((item) => item.id === id);
+      if (!chat) return;
+      const envelope = await encryptChat(chat, config.exportPassphrase);
+      downloadTextFile(envelope, `${slugifyTitle(chat.title)}.chat.json`, "application/json");
+    },
+    [chats, config.exportPassphrase]
+  );
+
+  // Decrypts a previously exported file with the same passphrase and adds it
+  // as a new chat. Never overwrites an existing chat.
+  const importChat = useCallback(
+    async (file: File) => {
+      if (!config.exportPassphrase) {
+        window.alert("Set a chat export passphrase in Ask AI settings first.");
+        return;
+      }
+      try {
+        const chat = await decryptChat(await file.text(), config.exportPassphrase);
+        const id = newChatId();
+        setChats(upsertChat(getStorage(), id, chat.messages, Date.now()));
+        showChat(id, chat.messages);
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : "Could not import this chat.");
+      }
+    },
+    [config.exportPassphrase, showChat]
+  );
 
   // Asks the model for a short name for a chat. Best effort: any failure
   // leaves the first-question title in place.
@@ -408,6 +454,8 @@ export const useAskAI = (entries: TEntriesMap) => {
     openChat,
     deleteChat,
     deleteAllChats,
+    exportChat,
+    importChat,
     canRetry,
     isReady,
   };

@@ -1685,6 +1685,12 @@
   color: var(--text-primary);
 }
 
+.chat-history__top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .chat-history__note,
 .chat-history__empty {
   margin: 0;
@@ -1742,6 +1748,21 @@
 .chat-history__meta {
   font-size: 0.75rem;
   color: var(--text-muted);
+}
+
+.chat-history__export {
+  align-self: center;
+  padding: 0.3rem 0.6rem;
+  background: transparent;
+  border: 1px solid var(--surface-border);
+  border-radius: 0.6rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.chat-history__export:hover {
+  background: var(--surface-subtle);
 }
 
 .chat-history__delete {

@@ -6,6 +6,7 @@ import { listModels, loadCachedModels, modelCacheKey, saveCachedModels } from ".
 type TProps = {
   config: TLLMConfig;
   onUpdateConfig: (patch: Partial<TLLMConfig>) => void;
+  showExportSettings: boolean;
 };
 
 const WARN_DEFAULT = 20;
@@ -14,7 +15,7 @@ const getStorage = (): Storage | null => (typeof window === "undefined" ? null :
 
 type TModelLoad = { status: "idle" | "loading" | "error"; message?: string };
 
-export const LLMSettings = ({ config, onUpdateConfig }: TProps) => {
+export const LLMSettings = ({ config, onUpdateConfig, showExportSettings }: TProps) => {
   const catalog = LLM_CATALOG[config.provider];
   const supportsCustomEndpoint = config.provider === "openai";
 
@@ -175,6 +176,24 @@ export const LLMSettings = ({ config, onUpdateConfig }: TProps) => {
           onChange={(event) => onUpdateConfig({ apiKey: event.target.value })}
         />
       </label>
+
+      {showExportSettings && (
+        <label className="llm-settings__field">
+          <span className="llm-settings__label">Chat export passphrase</span>
+          <input
+            className="llm-settings__control"
+            type="password"
+            autoComplete="off"
+            value={config.exportPassphrase}
+            placeholder="Locks exported chat files"
+            onChange={(event) => onUpdateConfig({ exportPassphrase: event.target.value })}
+          />
+          <span className="llm-settings__caution">
+            Used only to lock and unlock chat files you export or import on this device. Never sent
+            anywhere, including to {destinationName}.
+          </span>
+        </label>
+      )}
 
       <label className="llm-settings__checkbox">
         <input

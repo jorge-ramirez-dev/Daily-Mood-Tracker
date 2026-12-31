@@ -27,6 +27,7 @@ export const defaultLLMConfig = (): TLLMConfig => ({
   consented: false,
   maxHistoryTurns: DEFAULT_MAX_HISTORY_TURNS,
   warnAfterMessages: null,
+  exportPassphrase: "",
 });
 
 // A saved setting may name a model the provider has since retired. With a
